@@ -705,8 +705,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   // Two-pass design:
   //   Pass 1 — iterate leader edges, compute the zip point (position + geometry)
   //            for each bundle and store in bundleDataMap.
-  //   Pass 2 — map over ALL edges; any edge whose (source, relationshipType)
-  //            belongs to a bundle gets the zip data injected so CustomEdge can
+  //   Pass 2 — each edge with a bundle ID gets the zip data so CustomEdge can
   //            render the trunk-then-diverge path and handle label dragging.
   const edgesWithOrigins = useMemo(() => {
     const FORK_RATIO = 0.30;
@@ -726,7 +725,8 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
 
     // --- Pass 1: build bundle geometry for every leader edge ---
     for (const edge of filteredEdges as any[]) {
-      if (!edge.data?.isBundleLeader || !edge.data?.bundleTargetIds?.length) continue;
+      const bundleKey = edge.data?.bundleId;
+      if (!bundleKey || !edge.data.isBundleLeader || !edge.data.bundleTargetIds?.length) continue;
 
       const sourceNode = nodeMap.get(edge.source);
       if (!sourceNode) continue;
@@ -785,7 +785,6 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
 
       // Resolve the current zip ratio for this bundle.
       // Users can drag the label to change it; FORK_RATIO is the default.
-      const bundleKey = `${edge.source}:${edge.data.relationshipType}:${edge.data.customLabel ?? ""}`;
       const zipT = zipTMap.get(bundleKey) ?? FORK_RATIO;
       const forwardDist = Math.max(borderToAvgAlongAxis * zipT, MIN_FORWARD_PX);
 
@@ -807,7 +806,8 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
 
     // --- Pass 2: annotate every surviving edge that belongs to a bundle ---
     return (filteredEdges as any[]).map((edge: any) => {
-      const bundleKey = `${edge.source}:${edge.data?.relationshipType}:${edge.data?.customLabel ?? ""}`;
+      const bundleKey = edge.data?.bundleId;
+      if (!bundleKey) return edge;
       const bundleData = bundleDataMap.get(bundleKey);
 
       // Singleton edges (no bundle) are returned unchanged — no behaviour diff.

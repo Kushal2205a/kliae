@@ -117,7 +117,12 @@ export class ConverterService {
 
     const edgeGroups = new Map<string, ReactFlowEdge[]>();
     for (const edge of edges) {
-      const key = `${edge.source}:${edge.data!.relationshipType}:${edge.data!.customLabel ?? ""}`;
+      const key = JSON.stringify([
+        edge.source,
+        edge.sourceHandle ?? null,
+        edge.data!.relationshipType,
+        edge.data!.customLabel ?? "",
+      ]);
       if (!edgeGroups.has(key)) edgeGroups.set(key, []);
       edgeGroups.get(key)!.push(edge);
     }
