@@ -3,9 +3,12 @@ import { createPortal } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
 import {
+    $caretFromPoint,
     $getSelection,
     $isRangeSelection,
     $createParagraphNode,
+    $generateNodesFromRawText,
+    $insertNodeToNearestRootAtCaret,
     COMMAND_PRIORITY_CRITICAL,
     FORMAT_TEXT_COMMAND,
     SELECTION_CHANGE_COMMAND,
@@ -399,11 +402,22 @@ export default function ToolbarPlugin({ onAddImage }: ToolbarPluginProps) {
                     editor.update(() => {
                         const selection = $getSelection();
                         if (!$isRangeSelection(selection)) return;
-                        $setBlocksType(selection, () =>
-                            isCode
-                                ? $createParagraphNode()
-                                : $createCodeNode("javascript")
+                        if (isCode || selection.isCollapsed()) {
+                            $setBlocksType(selection, () =>
+                                isCode ? $createParagraphNode() : $createCodeNode("javascript"),
+                            );
+                            return;
+                        }
+
+                        const code = $createCodeNode("javascript").append(
+                            ...$generateNodesFromRawText(selection.getTextContent()),
                         );
+                        selection.removeText();
+                        $insertNodeToNearestRootAtCaret(code, $caretFromPoint(selection.focus, "next"), {
+                            $shouldSplit: () => false,
+                            removeEmptyDestination: true,
+                        });
+                        code.selectEnd();
                     })
                 }
             >
