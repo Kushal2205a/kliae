@@ -307,6 +307,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   const openCreateEdgeDialog = useUIStore((s) => s.openCreateEdgeDialog);
   const openRelationshipInspector = useUIStore((s) => s.openRelationshipInspector);
   const currentTool = useUIStore((s) => s.currentTool);
+  const isDark = useUIStore((s) => s.themeMode === "dark");
   const selectedCanvasObjectId = useUIStore((s) => s.selectedCanvasObjectId);
   const setSelectedCanvasObjectId = useUIStore((s) => s.setSelectedCanvasObjectId);
   const drawingState = useUIStore((s) => s.drawingState);
@@ -1318,7 +1319,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           panOnDrag={true}
           defaultEdgeOptions={defaultEdgeOptions}
         >
-          <Background color="var(--app-grid)" gap={18} size={1.4} />
+          <Background color="var(--app-grid)" gap={isDark ? 20 : 18} size={isDark ? 1 : 1.4} />
           <Controls />
           <MiniMap
             pannable

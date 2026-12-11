@@ -48,6 +48,50 @@
   --app-danger-hover: rgba(239, 68, 68, 0.12);
 }
 
+[data-theme="dark"] {
+  --concept-fill: #141414;
+  --concept-selected-fill: var(--concept-fill);
+  --concept-selected-border: #c8c8d0;
+  --concept-rim-glow: rgb(200 200 208 / 15%);
+}
+
+[data-theme="dark"] .kliae-concept {
+  --concept-selected-shadow: 0 0 20px var(--concept-rim-glow), var(--shadow-2);
+  --concept-anchor-fill: transparent;
+  --concept-anchor-border: transparent;
+  --concept-anchor-center: #f0efeb;
+  --concept-anchor-rim: #505158;
+}
+
+[data-theme="dark"] .kliae-concept .kliae-concept-resize-control:not(:hover) {
+  opacity: 0;
+}
+
+[data-theme="dark"] .kliae-concept .react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--concept-anchor-rim);
+  border-radius: 50%;
+  background: var(--concept-anchor-center);
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .kliae-concept:hover .react-flow__handle::after,
+[data-theme="dark"] .react-flow__node.selected .kliae-concept .react-flow__handle::after,
+[data-theme="dark"] .react-flow:has(.react-flow__handle.connectingfrom) .kliae-concept .react-flow__handle.connectionindicator::after {
+  opacity: 1;
+}
+
+[data-theme="dark"] .kliae-concept .react-flow__handle:is(:hover, .connectingfrom, .valid)::after {
+  opacity: 1;
+  background: radial-gradient(circle, var(--concept-anchor-center) 0 1.25px, var(--concept-anchor-rim) 1.75px);
+}
+
 [data-theme="light"] {
   --app-bg: #f5f5f5;
   --app-surface: #ffffff;

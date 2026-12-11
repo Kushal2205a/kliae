@@ -290,19 +290,25 @@ function BaseNode({ id, data, selected }: NodeProps) {
     <>
       <div
         className={`
-          relative flex flex-col px-4 py-3.5 border
+          kliae-concept relative flex flex-col px-4 py-3.5 border
           ${nodeWidth ? "w-full" : ""} ${nodeHeight ? "h-full" : ""}
           ${nodeWidth ? "" : imageOnlyContent ? "max-w-none" : "max-w-[320px]"}
-          transition-[border-color,box-shadow,opacity] duration-150
+          transition-[background-color,border-color,box-shadow,opacity] duration-150
         `}
         style={{
-          borderColor: selected ? "var(--app-border-focus)" : `${color}55`,
+          borderColor: selected
+            ? "var(--concept-selected-border, var(--app-border-focus))"
+            : `${color}55`,
           borderRadius: "var(--radius-card)",
-          boxShadow: selected ? "0 0 0 3px var(--app-border-focus), var(--shadow-2)" : "var(--shadow-1)",
+          boxShadow: selected
+            ? "var(--concept-selected-shadow, 0 0 0 3px var(--app-border-focus), var(--shadow-2))"
+            : "var(--shadow-1)",
           width: nodeWidth ? "100%" : undefined,
           height: nodeHeight ? "100%" : undefined,
           minWidth: minNodeWidth,
-          background: "var(--app-surface)",
+          background: selected
+            ? "var(--concept-selected-fill, var(--app-surface))"
+            : "var(--concept-fill, var(--app-surface))",
           color: "var(--app-text)",
         }}
         onContextMenu={(e) => {
@@ -315,21 +321,21 @@ function BaseNode({ id, data, selected }: NodeProps) {
           isVisible={selected}
           minWidth={minNodeWidth}
           minHeight={minNodeHeight}
-          lineClassName="!border-white/50"
-          handleClassName="!h-2 !w-2 !rounded-sm !border !border-black/40 !bg-white/80"
+          lineClassName="kliae-concept-resize-control !border-white/50"
+          handleClassName="kliae-concept-resize-control !h-2 !w-2 !rounded-sm !border !border-black/40 !bg-white/80"
           onResizeEnd={(_event, params) => {
             onResizeNode(id, Math.round(params.width), Math.round(params.height));
           }}
         />
 
-        <Handle type="target" position={Position.Top} id="top-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="source" position={Position.Top} id="top-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="target" position={Position.Bottom} id="bottom-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="source" position={Position.Bottom} id="bottom-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="target" position={Position.Left} id="left-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="source" position={Position.Left} id="left-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="target" position={Position.Right} id="right-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
-        <Handle type="source" position={Position.Right} id="right-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--app-surface-2)", borderColor: "var(--app-border-strong)" }} />
+        <Handle type="target" position={Position.Top} id="top-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="source" position={Position.Top} id="top-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="target" position={Position.Bottom} id="bottom-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="source" position={Position.Bottom} id="bottom-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="target" position={Position.Left} id="left-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="source" position={Position.Left} id="left-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="target" position={Position.Right} id="right-target" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
+        <Handle type="source" position={Position.Right} id="right-source" className="!w-3 !h-3 !border-2" style={{ background: "var(--concept-anchor-fill, var(--app-surface-2))", borderColor: "var(--concept-anchor-border, var(--app-border-strong))" }} />
 
         <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden">
 
@@ -343,7 +349,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
               onBlur={commitEdit}
               onKeyDown={handleTitleKeyDown}
               className="text-[13.5px] font-semibold tracking-[-0.01em] border rounded px-1 py-0.5 outline-none min-w-0 flex-1 text-center"
-              style={{ background: "var(--app-bg)", color: "var(--app-text)", borderColor: "var(--app-border-focus)" }}
+              style={{ background: "var(--concept-selected-fill, var(--app-bg))", color: "var(--app-text)", borderColor: "var(--app-border-focus)" }}
             />
           ) : (
             <span
