@@ -262,6 +262,8 @@ function getCoveredCanvasObjects(obj: CanvasObject, canvasObjects: CanvasObject[
 }
 
 export interface GraphCanvasHandle {
+  editNodeContent: () => void;
+  renameHoveredNode: () => void;
   /** Finds a random, node-free spot to spawn a new node within (or near) the current viewport. */
   getSpawnPosition: () => { x: number; y: number };
   /** Copies the currently-selected nodes into the in-memory clipboard. No-op if nothing is selected. */
@@ -281,7 +283,6 @@ interface GraphCanvasInnerProps {
   commandHistoryService: CommandHistoryService;
   workspaceService: WorkspaceService;
   onRenameNode: (nodeId: string, newLabel: string) => void;
-  onAddNodeContent: (nodeId: string) => void;
   onUpdateNodeContent: (nodeId: string, content: NodeContentDocument) => void;
   onResizeNode: (nodeId: string, width: number, height: number) => void;
   onOpenNodeGraph: (nodeId: string) => void;
@@ -296,7 +297,6 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   commandHistoryService,
   workspaceService,
   onRenameNode,
-  onAddNodeContent,
   onUpdateNodeContent,
   onResizeNode,
   onOpenNodeGraph,
@@ -336,6 +336,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     edges: { sourceIndex: number; targetIndex: number; relationshipId: string; customLabel?: string; sourceHandle?: string; targetHandle?: string }[];
   }>({ nodes: [], edges: [] });
   const lastCursorFlowPosRef = useRef<{ x: number; y: number } | null>(null);
+  const hoveredNodeIdRef = useRef<string | null>(null);
   const [copyNotice, setCopyNotice] = useState<{ nodeCount: number; edgeCount: number } | null>(null);
   const copyNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -556,6 +557,20 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   }, []);
 
   useImperativeHandle(ref, () => ({
+    editNodeContent: () => {
+      const concepts = getNodes().filter((node) => node.type !== ANCHOR_NODE_TYPE);
+      const selected = concepts.filter((node) => node.selected);
+      const node = selected.length === 1
+        ? selected[0]
+        : concepts.find((candidate) => candidate.id === hoveredNodeIdRef.current);
+      if (node) useUIStore.getState().editNodeContent(node.id);
+    },
+    renameHoveredNode: () => {
+      const node = getNodes().find((candidate) =>
+        candidate.id === hoveredNodeIdRef.current && candidate.type !== ANCHOR_NODE_TYPE,
+      );
+      if (node) useUIStore.getState().setPendingEditNodeId(node.id);
+    },
     getSpawnPosition: () => {
       const bounds = wrapperRef.current?.getBoundingClientRect();
       if (!bounds) return { x: 0, y: 0 };
@@ -597,12 +612,24 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   // when only positions changed (e.g. node drag). Positions are already
   // correct in React Flow's internal state via onNodesChange.
   const fingerprintRef = useRef<string>("");
+  const renderedGraphIdRef = useRef(graph.id);
   useEffect(() => {
     const fp = computeGraphFingerprint(graph, converterService);
     if (fp === fingerprintRef.current) return;
     fingerprintRef.current = fp;
     const { nodes: newNodes, edges: newEdges } = converterService.toReactFlow(graph);
-    setNodes(newNodes);
+    const sameGraph = renderedGraphIdRef.current === graph.id;
+    renderedGraphIdRef.current = graph.id;
+    if (!sameGraph) {
+      hoveredNodeIdRef.current = null;
+      const ui = useUIStore.getState();
+      if (ui.contentEditNodeIds !== null) ui.setContentMode("view");
+    }
+    setNodes((previous) => {
+      if (!sameGraph) return newNodes;
+      const selectedIds = new Set(previous.filter((node) => node.selected).map((node) => node.id));
+      return newNodes.map((node) => selectedIds.has(node.id) ? { ...node, selected: true } : node);
+    });
     setEdges(newEdges);
   }, [graph, converterService, setNodes, setEdges]);
 
@@ -1296,7 +1323,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           </div>
         </div>
       )}
-      <GraphCallbacksProvider value={{ onRenameNode, onAddNodeContent, onUpdateNodeContent, onResizeNode, onDeleteNode }}>
+      <GraphCallbacksProvider value={{ onRenameNode, onUpdateNodeContent, onResizeNode, onDeleteNode }}>
         <ReactFlow
           nodes={displayNodes}
           edges={edgesWithOrigins}
@@ -1304,6 +1331,10 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           onEdgesChange={onEdgesChangeWrapper}
           onConnect={onConnect}
           onNodeDoubleClick={onNodeDoubleClick}
+          onNodeMouseEnter={(_event, node) => { hoveredNodeIdRef.current = node.id; }}
+          onNodeMouseLeave={(_event, node) => {
+            if (hoveredNodeIdRef.current === node.id) hoveredNodeIdRef.current = null;
+          }}
           onEdgeClick={onEdgeClick}
           deleteKeyCode={null}
           onPointerDown={onPointerDown}

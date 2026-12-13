@@ -26,7 +26,7 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
       let shortcutKey = "";
       if (ctrl && shift) shortcutKey = `ctrl+shift+${key}`;
       else if (ctrl) shortcutKey = `ctrl+${key}`;
-      else if (key === "escape") shortcutKey = "escape";
+      else if (!e.altKey && !shift && (key === "escape" || key === "f2")) shortcutKey = key;
 
       // Also handle Delete/Backspace without modifiers
       if (!ctrl && !shift) {

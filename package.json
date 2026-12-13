@@ -34,6 +34,7 @@
     "katex": "^0.18.4",
     "lexical": "^0.46.0",
     "lucide-react": "^1.21.0",
+    "prismjs": "1.30.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "uuid": "^14.0.1",

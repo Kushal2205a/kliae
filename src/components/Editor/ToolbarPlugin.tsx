@@ -47,6 +47,7 @@ const CODE_LANGUAGES = [
     { value: "javascript", label: "JavaScript" },
     { value: "typescript", label: "TypeScript" },
     { value: "python", label: "Python" },
+    { value: "bash", label: "Bash" },
     { value: "rust", label: "Rust" },
     { value: "go", label: "Go" },
     { value: "java", label: "Java" },

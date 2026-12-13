@@ -10,6 +10,7 @@ import { AutoFocusPlugin } from "@lexical/react/LexicalAutoFocusPlugin";
 import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { ListNode, ListItemNode } from "@lexical/list";
 import { CodeNode, CodeHighlightNode, registerCodeHighlighting } from "@lexical/code";
+import "prismjs/components/prism-bash";
 import { EquationNode } from "./MathNodes";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useEffect } from "react";
@@ -36,6 +37,7 @@ interface LexicalEditorProps {
     onAddImage?: () => void;
     onPasteImages?: (files: File[]) => void;
     autoGrow?: boolean;
+    autoFocus?: boolean;
 }
 
 export default function LexicalEditor({
@@ -44,6 +46,7 @@ export default function LexicalEditor({
     onAddImage,
     onPasteImages,
     autoGrow = false,
+    autoFocus = false,
 }: LexicalEditorProps) {
     const initialConfig = {
         namespace: "KnowledgeGraphEditor",
@@ -116,8 +119,9 @@ export default function LexicalEditor({
                 <ListPlugin />
                 <CodeHighlightPlugin />
                 <CodeEditorPlugin />
-                <AutoFocusPlugin defaultSelection="rootEnd" />
+                {autoFocus && <AutoFocusPlugin defaultSelection="rootEnd" />}
                 <OnChangePlugin
+                    ignoreSelectionChange
                     onChange={(editorState) => {
                         onChange?.(JSON.stringify(editorState));
                     }}

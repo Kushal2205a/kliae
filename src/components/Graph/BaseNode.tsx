@@ -72,7 +72,12 @@ function BaseNode({ id, data, selected }: NodeProps) {
   const nodeWidth = resizedWidth ?? (typeof width === "number" ? width : undefined);
   const nodeHeight = resizedHeight ?? (typeof height === "number" ? height : undefined);
   const nodeContent = content as NodeContentDocument | undefined;
-  const contentEditing = useUIStore((s) => s.contentMode === "edit");
+  const contentEditing = useUIStore((s) =>
+    s.contentMode === "edit" && (s.contentEditNodeIds === null || s.contentEditNodeIds.includes(id)),
+  );
+  const editingThisNode = useUIStore((s) =>
+    s.contentEditNodeIds?.length === 1 && s.contentEditNodeIds[0] === id,
+  );
   const pendingEditNodeId = useUIStore((s) => s.pendingEditNodeId);
   const filterActive = useFilterStore((s) => s.active);
   const selectedFilterKeys = useFilterStore((s) => s.selectedKeys);
@@ -101,10 +106,11 @@ function BaseNode({ id, data, selected }: NodeProps) {
     return relationshipIndex.hasContentBeyondAnchor(childGraphId);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [childGraphId, relationshipIndex, indexVersion]);
-  const { onRenameNode, onAddNodeContent, onUpdateNodeContent, onResizeNode, onDeleteNode } = useGraphCallbacks();
+  const { onRenameNode, onUpdateNodeContent, onResizeNode, onDeleteNode } = useGraphCallbacks();
 
   const saveTimeout = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
+  const showSelection = selected || editing || editingThisNode;
   const [editValue, setEditValue] = useState(label);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [previewImage, setPreviewImage] = useState<ImageContentBlock | null>(null);
@@ -136,7 +142,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
   );
 
   const hasContent = Boolean(visibleEditorState) || imageBlocks.length > 0;
-  const showContentArea = hasContent || (contentEditing && Boolean(nodeContent));
+  const showContentArea = hasContent || contentEditing;
   const imageOnlyContent = imageBlocks.length > 0 && !visibleEditorState;
   const shouldFillImageArea = imageBlocks.length > 0 && !!nodeHeight;
 
@@ -218,11 +224,10 @@ function BaseNode({ id, data, selected }: NodeProps) {
 
   // ── content actions ────────────────────────────────────────────────────────
 
-  const handleAddContent = useCallback(() => {
+  const handleEditContent = useCallback(() => {
     pendingContentOpening.current = true;
-    onAddNodeContent(id);
-    useUIStore.getState().setContentMode("edit");
-  }, [id, onAddNodeContent]);
+    useUIStore.getState().editNodeContent(id);
+  }, [id]);
 
   useLayoutEffect(() => {
     if (!contentEditing) {
@@ -251,15 +256,13 @@ function BaseNode({ id, data, selected }: NodeProps) {
   /** Debounced save of Lexical EditorState JSON. */
   const updateRichText = useCallback(
     (editorState: string) => {
-      if (!latestContentRef.current) return;
-
       if (saveTimeout.current) {
         clearTimeout(saveTimeout.current);
       }
 
       saveTimeout.current = window.setTimeout(() => {
-        const latestContent = latestContentRef.current;
-        if (!latestContent) return;
+        if (!latestContentRef.current && !hasVisibleRichText(editorState)) return;
+        const latestContent = latestContentRef.current ?? { schemaVersion: 1, blocks: [] };
         const richText = getRichTextBlock(latestContent);
 
         let nextContent: NodeContentDocument;
@@ -298,7 +301,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
 
   /** Appends uploaded or pasted images directly onto the content document. */
   const appendImageFiles = useCallback(async (files: File[]) => {
-    if (files.length === 0 || !latestContentRef.current) return;
+    if (files.length === 0) return;
 
     let imageBlocks: ImageContentBlock[];
     try {
@@ -314,8 +317,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
       console.error("Failed to paste image into node", error);
       return;
     }
-    const latestContent = latestContentRef.current;
-    if (!latestContent) return;
+    const latestContent = latestContentRef.current ?? { schemaVersion: 1, blocks: [] };
 
     const nextContent: NodeContentDocument = {
       ...latestContent,
@@ -355,11 +357,11 @@ function BaseNode({ id, data, selected }: NodeProps) {
           transition-[background-color,border-color,box-shadow,opacity] duration-150
         `}
         style={{
-          borderColor: selected
+          borderColor: showSelection
             ? "var(--concept-selected-border, var(--app-border-focus))"
             : `${color}55`,
           borderRadius: "var(--radius-card)",
-          boxShadow: selected
+          boxShadow: showSelection
             ? "var(--concept-selected-shadow, 0 0 0 3px var(--app-border-focus), var(--shadow-2))"
             : "var(--shadow-1)",
           width: nodeWidth ? "100%" : undefined,
@@ -452,6 +454,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
                     onAddImage={() => imageInputRef.current?.click()}
                     onPasteImages={(files) => void appendImageFiles(files)}
                     autoGrow={autoGrowContent}
+                    autoFocus={editingThisNode}
                   />
                 </div>
               </>
@@ -539,27 +542,16 @@ function BaseNode({ id, data, selected }: NodeProps) {
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {!hasContent ? (
-            <button
-              className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--app-hover)] transition-colors" style={{ color: "var(--app-text-secondary)" }}
-              onClick={() => {
-                setCtxMenu(null);
-                handleAddContent();
-              }}
-            >
-              Add Content
-            </button>
-          ) : (
-            <button
-              className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--app-hover)] transition-colors" style={{ color: "var(--app-text-secondary)" }}
-              onClick={() => {
-                setCtxMenu(null);
-                useUIStore.getState().setContentMode("edit");
-              }}
-            >
-              Edit Content
-            </button>
-          )}
+          <button
+            className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--app-hover)] transition-colors"
+            style={{ color: "var(--app-text-secondary)" }}
+            onClick={() => {
+              setCtxMenu(null);
+              handleEditContent();
+            }}
+          >
+            {hasContent ? "Edit Content" : "Add Content"}
+          </button>
           <button
             className="w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--app-danger-hover)] transition-colors"
             style={{ color: "var(--app-danger-text)" }}

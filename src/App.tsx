@@ -325,26 +325,6 @@ export default function App() {
     [refreshGraph],
   );
 
-  const handleAddNodeContent = useCallback(
-    async (nodeId: string) => {
-      const s = servicesRef.current;
-      if (!s) return;
-      const node = s.nodeService.getNode(nodeId);
-      if (!node || node.content) return;
-
-      const content: NodeContentDocument = {
-        schemaVersion: 1,
-        blocks: [{ id: crypto.randomUUID(), type: "paragraph", text: "" }],
-      };
-
-      await s.commandHistoryService.execute(
-        new UpdateNodeCommand(nodeId, { content: node.content }, { content }),
-      );
-      refreshGraph();
-    },
-    [refreshGraph],
-  );
-
   const handleUpdateNodeContent = useCallback(
     async (nodeId: string, content: NodeContentDocument) => {
       const s = servicesRef.current;
@@ -418,6 +398,10 @@ export default function App() {
   );
 
   const handleGoHome = useCallback(() => {
+    const ui = useUIStore.getState();
+    ui.setSelectedNodeIds([]);
+    ui.setPendingEditNodeId(null);
+    if (ui.contentEditNodeIds !== null) ui.setContentMode("view");
     setView("welcome");
   }, []);
 
@@ -443,6 +427,8 @@ export default function App() {
       "ctrl+z": handleUndo,
       "ctrl+shift+z": handleRedo,
       "ctrl+n": handleCreateNode,
+      "ctrl+e": () => graphCanvasRef.current?.editNodeContent(),
+      f2: () => graphCanvasRef.current?.renameHoveredNode(),
       "ctrl+shift+p": () => uiStore.openCommandPalette(),
       "ctrl+c": () => graphCanvasRef.current?.copySelectedNodes(),
       delete: () => {
@@ -606,7 +592,6 @@ export default function App() {
             commandHistoryService={s.commandHistoryService}
             workspaceService={s.workspaceService}
             onRenameNode={handleRenameNode}
-            onAddNodeContent={handleAddNodeContent}
             onUpdateNodeContent={handleUpdateNodeContent}
             onResizeNode={handleResizeNode}
             onOpenNodeGraph={handleOpenNodeGraph}

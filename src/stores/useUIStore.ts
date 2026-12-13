@@ -25,6 +25,7 @@ interface UIState {
 
   currentTool: CanvasTool;
   contentMode: ContentMode;
+  contentEditNodeIds: string[] | null;
   themeMode: ThemeMode;
   selectedCanvasObjectId: string | null;
   drawingState: DrawingState | null;
@@ -42,6 +43,7 @@ interface UIState {
   closeCreateEdgeDialog: () => void;
   setCurrentTool: (tool: CanvasTool) => void;
   setContentMode: (mode: ContentMode) => void;
+  editNodeContent: (id: string) => void;
   toggleContentMode: () => void;
   setThemeMode: (mode: ThemeMode) => void;
   toggleThemeMode: () => void;
@@ -58,6 +60,7 @@ export const useUIStore = create<UIState>((set) => ({
 
   currentTool: "select",
   contentMode: "view",
+  contentEditNodeIds: null,
   themeMode: "dark",
   selectedCanvasObjectId: null,
   drawingState: null,
@@ -76,8 +79,15 @@ export const useUIStore = create<UIState>((set) => ({
     set({ createEdgeDialog: { open: false, sourceId: null, targetId: null, sourceHandle: null, targetHandle: null } }),
 
   setCurrentTool: (tool) => set({ currentTool: tool, selectedCanvasObjectId: null, drawingState: null }),
-  setContentMode: (mode) => set({ contentMode: mode }),
-  toggleContentMode: () => set((state) => ({ contentMode: state.contentMode === "edit" ? "view" : "edit" })),
+  setContentMode: (mode) => set({ contentMode: mode, contentEditNodeIds: null }),
+  editNodeContent: (id) => set({ contentMode: "edit", contentEditNodeIds: [id] }),
+  toggleContentMode: () => set((state) => {
+    if (state.contentMode === "edit") return { contentMode: "view", contentEditNodeIds: null };
+    return {
+      contentMode: "edit",
+      contentEditNodeIds: state.selectedNodeIds.length > 0 ? state.selectedNodeIds : null,
+    };
+  }),
   setThemeMode: (mode) => set({ themeMode: mode }),
   toggleThemeMode: () => set((state) => ({ themeMode: state.themeMode === "dark" ? "light" : "dark" })),
   setSelectedCanvasObjectId: (id) => set({ selectedCanvasObjectId: id }),
