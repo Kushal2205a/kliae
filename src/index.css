@@ -70,6 +70,20 @@
   opacity: 0;
 }
 
+[data-theme="dark"] .kliae-concept:hover .kliae-concept-resize-control.handle {
+  opacity: 1;
+}
+
+.kliae-concept .react-flow__resize-control.line:is(.left, .right) {
+  width: 8px;
+  border-width: 0;
+  background: linear-gradient(90deg, transparent calc(50% - .5px), var(--app-border-focus) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px));
+}
+
+.kliae-concept .react-flow__handle {
+  z-index: 1;
+}
+
 .kliae-concept .react-flow__handle::after {
   content: "";
   position: absolute;

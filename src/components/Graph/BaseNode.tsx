@@ -1,6 +1,6 @@
 import { memo, useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react";
+import { Handle, NodeResizer, Position, useStore, type NodeProps } from "@xyflow/react";
 import { ChevronRight, X } from "lucide-react";
 import { useGraphCallbacks } from "./GraphCallbacks";
 import { useRelationshipIndex } from "../../constants/RelationshipIndexContext";
@@ -66,8 +66,11 @@ function readImageFile(file: File): Promise<string> {
 function BaseNode({ id, data, selected }: NodeProps) {
   const { label, color: nodeColor, childGraphId, content, width, height } = data as any;
   const color = nodeColor ?? "#71717a";
-  const nodeWidth = typeof width === "number" ? width : undefined;
-  const nodeHeight = typeof height === "number" ? height : undefined;
+  // React Flow sets these as the node is dragged, before the saved view updates.
+  const resizedWidth = useStore((s) => s.nodeLookup.get(id)?.internals.userNode.width);
+  const resizedHeight = useStore((s) => s.nodeLookup.get(id)?.internals.userNode.height);
+  const nodeWidth = resizedWidth ?? (typeof width === "number" ? width : undefined);
+  const nodeHeight = resizedHeight ?? (typeof height === "number" ? height : undefined);
   const nodeContent = content as NodeContentDocument | undefined;
   const contentEditing = useUIStore((s) => s.contentMode === "edit");
   const pendingEditNodeId = useUIStore((s) => s.pendingEditNodeId);
