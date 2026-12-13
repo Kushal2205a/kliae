@@ -14,6 +14,30 @@ import { useEscapeKey } from "../../hooks/useEscapeKey";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
+type SerializedContentNode = {
+  text?: string;
+  latex?: string;
+  children?: SerializedContentNode[];
+};
+
+function hasVisibleLexicalContent(node: SerializedContentNode): boolean {
+  return Boolean(
+    node.text?.trim() ||
+    node.latex?.trim() ||
+    node.children?.some(hasVisibleLexicalContent),
+  );
+}
+
+function hasVisibleRichText(editorState: string | undefined): boolean {
+  if (!editorState) return false;
+  try {
+    const state = JSON.parse(editorState) as { root?: SerializedContentNode } | null;
+    return Boolean(state?.root && hasVisibleLexicalContent(state.root));
+  } catch {
+    return false;
+  }
+}
+
 function getRichTextBlock(
   content: NodeContentDocument | undefined,
 ): RichTextContentBlock | null {
@@ -45,7 +69,6 @@ function BaseNode({ id, data, selected }: NodeProps) {
   const nodeWidth = typeof width === "number" ? width : undefined;
   const nodeHeight = typeof height === "number" ? height : undefined;
   const nodeContent = content as NodeContentDocument | undefined;
-  const hasContent = !!nodeContent;
   const contentEditing = useUIStore((s) => s.contentMode === "edit");
   const pendingEditNodeId = useUIStore((s) => s.pendingEditNodeId);
   const filterActive = useFilterStore((s) => s.active);
@@ -90,6 +113,8 @@ function BaseNode({ id, data, selected }: NodeProps) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const contentAreaRef = useRef<HTMLDivElement>(null);
+  const pendingContentOpening = useRef(false);
   const latestContentRef = useRef(nodeContent);
 
   useEffect(() => {
@@ -97,13 +122,19 @@ function BaseNode({ id, data, selected }: NodeProps) {
   }, [nodeContent]);
 
   const richTextBlock = getRichTextBlock(nodeContent);
+  const editorState = richTextBlock?.editorState;
+  const visibleEditorState = useMemo(
+    () => hasVisibleRichText(editorState) ? editorState : undefined,
+    [editorState],
+  );
   const imageBlocks = useMemo(
     () => nodeContent?.blocks.filter((block): block is ImageContentBlock => block.type === "image") ?? [],
     [nodeContent],
   );
 
-  // Node has images but no text block — affects image layout
-  const imageOnlyContent = hasContent && imageBlocks.length > 0 && !richTextBlock;
+  const hasContent = Boolean(visibleEditorState) || imageBlocks.length > 0;
+  const showContentArea = hasContent || (contentEditing && Boolean(nodeContent));
+  const imageOnlyContent = imageBlocks.length > 0 && !visibleEditorState;
   const shouldFillImageArea = imageBlocks.length > 0 && !!nodeHeight;
 
   // Content is allowed to use the node's existing width. The toolbar already
@@ -185,9 +216,34 @@ function BaseNode({ id, data, selected }: NodeProps) {
   // ── content actions ────────────────────────────────────────────────────────
 
   const handleAddContent = useCallback(() => {
+    pendingContentOpening.current = true;
     onAddNodeContent(id);
     useUIStore.getState().setContentMode("edit");
   }, [id, onAddNodeContent]);
+
+  useLayoutEffect(() => {
+    if (!contentEditing) {
+      pendingContentOpening.current = false;
+      return;
+    }
+
+    const contentArea = contentAreaRef.current;
+    if (!contentArea || !pendingContentOpening.current) return;
+    pendingContentOpening.current = false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const frames = autoGrowContent
+      ? [
+          { maxHeight: "0px", overflow: "clip", opacity: 0 },
+          { maxHeight: `${contentArea.offsetHeight}px`, overflow: "clip", opacity: 1 },
+        ]
+      : [
+          { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+          { clipPath: "inset(0)", opacity: 1 },
+        ];
+    const animation = contentArea.animate(frames, { duration: 240, easing: "ease-out" });
+    return () => animation.cancel();
+  }, [autoGrowContent, contentEditing, showContentArea]);
 
   /** Debounced save of Lexical EditorState JSON. */
   const updateRichText = useCallback(
@@ -373,8 +429,8 @@ function BaseNode({ id, data, selected }: NodeProps) {
         </div>
 
         {/* Content */}
-        {hasContent && (
-          <>
+        {showContentArea && (
+          <div ref={contentAreaRef} className={`flex flex-col ${autoGrowContent ? "" : "min-h-0 flex-1"}`}>
             <div className="my-3.5 flex-shrink-0 border-t" style={{ borderColor: "var(--app-border)" }} />
 
             {contentEditing ? (
@@ -388,7 +444,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
                 />
                 <div className={autoGrowContent ? "" : "flex-1 min-h-0"}>
                   <LexicalEditor
-                    initialState={richTextBlock?.editorState}
+                    initialState={editorState}
                     onChange={updateRichText}
                     onAddImage={() => imageInputRef.current?.click()}
                     onPasteImages={(files) => void appendImageFiles(files)}
@@ -397,8 +453,8 @@ function BaseNode({ id, data, selected }: NodeProps) {
                 </div>
               </>
             ) : (
-              richTextBlock && (
-                <ReadOnlyLexicalViewer editorState={richTextBlock.editorState} />
+              visibleEditorState && (
+                <ReadOnlyLexicalViewer editorState={visibleEditorState} />
               )
             )}
 
@@ -448,7 +504,7 @@ function BaseNode({ id, data, selected }: NodeProps) {
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
         </div>
       </div>

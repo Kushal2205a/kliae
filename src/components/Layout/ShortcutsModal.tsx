@@ -1,5 +1,5 @@
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
-import { useEscapeKey } from "../../hooks/useEscapeKey";
 
 interface ShortcutItem {
   keys: string[];
@@ -49,63 +49,75 @@ interface ShortcutsModalProps {
 }
 
 export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
-  useEscapeKey(onClose, open);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="fixed inset-0 m-auto w-[420px] max-h-[80vh] overflow-y-auto border shadow-2xl backdrop:bg-black/60"
+      style={{ background: "var(--app-surface)", borderColor: "var(--app-border)", borderRadius: "var(--radius-card)", color: "var(--app-text)" }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
       <div
-        className="w-[420px] max-h-[80vh] overflow-y-auto border shadow-2xl"
-        style={{ background: "var(--app-surface)", borderColor: "var(--app-border)", borderRadius: "var(--radius-card)" }}
-        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between px-4 py-3 border-b sticky top-0"
+        style={{ borderColor: "var(--app-border)", background: "var(--app-surface)" }}
       >
-        <div
-          className="flex items-center justify-between px-4 py-3 border-b sticky top-0"
-          style={{ borderColor: "var(--app-border)", background: "var(--app-surface)" }}
+        <span id={titleId} className="text-sm font-semibold" style={{ color: "var(--app-text)" }}>
+          Keyboard shortcuts
+        </span>
+        <button
+          type="button"
+          aria-label="Close keyboard shortcuts"
+          onClick={onClose}
+          className="p-1.5 rounded-lg hover:bg-[var(--app-hover)] transition-colors"
+          style={{ color: "var(--app-muted)" }}
         >
-          <span className="text-sm font-semibold" style={{ color: "var(--app-text)" }}>
-            Keyboard shortcuts
-          </span>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-[var(--app-hover)] transition-colors"
-            style={{ color: "var(--app-muted)" }}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-4 py-3 space-y-4">
-          {SHORTCUT_GROUPS.map((group) => (
-            <div key={group.title}>
-              <div className="text-xs font-semibold mb-2" style={{ color: "var(--app-muted)" }}>
-                {group.title}
-              </div>
-              <div className="space-y-1.5">
-                {group.items.map((item) => (
-                  <div key={item.label} className="flex items-center justify-between text-xs">
-                    <span style={{ color: "var(--app-text)" }}>{item.label}</span>
-                    <div className="flex items-center gap-1">
-                      {item.keys.map((k, i) => (
-                        <span key={i} className="flex items-center gap-1">
-                          <KeyCap>{k}</KeyCap>
-                          {i < item.keys.length - 1 && (
-                            <span style={{ color: "var(--app-muted)" }}>+</span>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+          <X className="w-4 h-4" />
+        </button>
       </div>
-    </div>
+
+      <div className="px-4 py-3 space-y-4">
+        {SHORTCUT_GROUPS.map((group) => (
+          <div key={group.title}>
+            <div className="text-xs font-semibold mb-2" style={{ color: "var(--app-muted)" }}>
+              {group.title}
+            </div>
+            <div className="space-y-1.5">
+              {group.items.map((item) => (
+                <div key={item.label} className="flex items-center justify-between text-xs">
+                  <span style={{ color: "var(--app-text)" }}>{item.label}</span>
+                  <div className="flex items-center gap-1">
+                    {item.keys.map((k, i) => (
+                      <span key={i} className="flex items-center gap-1">
+                        <KeyCap>{k}</KeyCap>
+                        {i < item.keys.length - 1 && (
+                          <span style={{ color: "var(--app-muted)" }}>+</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </dialog>
   );
 }
