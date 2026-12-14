@@ -1,5 +1,47 @@
 @import "tailwindcss";
 
+.relationship-edge-highlight {
+  stop-color: color-mix(in srgb, var(--relationship-color) 52%, var(--app-text));
+}
+
+.relationship-edge-label {
+  position: absolute;
+  max-width: 200px;
+  padding: 3px 7px;
+  color: color-mix(in srgb, var(--relationship-color) 50%, var(--app-text));
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.relationship-edge-label-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.relationship-edge-label-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (forced-colors: none) {
+  .relationship-edge-label[data-active] .relationship-edge-label-text {
+    background: linear-gradient(
+      90deg,
+      currentColor,
+      color-mix(in srgb, var(--relationship-color) 12%, var(--app-text)) 50%,
+      currentColor
+    );
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
 :root {
   --app-bg: #0a0a0a;
   --app-surface: #141414;

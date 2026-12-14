@@ -1,4 +1,4 @@
-import { memo} from "react";
+import { memo, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -7,10 +7,6 @@ import {
   type EdgeProps,
 } from "@xyflow/react";
 import { getRelationshipMarkerKey } from "../../constants/relationships";
-
-const LABEL_OFFSET_Y = 14;
-const EDGE_LABEL_BG_ALPHA = "26";
-const EDGE_LABEL_SELECTED_BG_ALPHA = "3d";
 
 /**
  * Builds an SVG path string for a bundled edge.
@@ -66,6 +62,12 @@ function CustomEdge({
   selected,
 }: EdgeProps) {
   const { screenToFlowPosition } = useReactFlow();
+  const gradientId = useId();
+  const labelRef = useRef<HTMLDivElement>(null);
+  const [labelSize, setLabelSize] = useState({ width: 0, height: 0 });
+  const [hovered, setHovered] = useState(false);
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
 
   // Fallback bezier — used for non-bundled (singleton) edges.
   const [defaultEdgePath, labelX, labelY] = getBezierPath({
@@ -102,6 +104,26 @@ function CustomEdge({
   // --- Derived display flags ---
   const isBundleLabel = isBundleLeader && bundleOriginX != null;
   const isZippable    = isBundleLabel && !!onZipDrag;
+  const showLabel = Boolean(label && isBundleLeader);
+  const clipId = isInBundle && bundleKey
+    ? `edge-label-gap-${Array.from(bundleKey, (char) => char.codePointAt(0)!.toString(16)).join("-")}`
+    : `${gradientId}-gap`;
+
+  useLayoutEffect(() => {
+    const element = labelRef.current;
+    if (!showLabel || !element) return;
+
+    const measure = () => {
+      // Layout dimensions are in graph coordinates and unaffected by zoom.
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+      setLabelSize((size) => size.width === width && size.height === height ? size : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [showLabel]);
 
   // --- Edge path ---
   // Bundled edges use the trunk-then-diverge path; singletons keep the
@@ -114,8 +136,17 @@ function CustomEdge({
   // --- Label position ---
   const displayLabelX = isBundleLabel ? bundleOriginX : labelX;
   const displayLabelY = isBundleLabel ? bundleOriginY : labelY;
-  const labelOffsetY  = isBundleLabel ? 0 : LABEL_OFFSET_Y;
-  const bgAlpha       = selected ? EDGE_LABEL_SELECTED_BG_ALPHA : EDGE_LABEL_BG_ALPHA;
+  const active = hovered || selected;
+  const gradientRadius = Math.max(
+    Math.hypot(sourceX - displayLabelX, sourceY - displayLabelY),
+    Math.hypot(targetX - displayLabelX, targetY - displayLabelY),
+    1,
+  );
+  const colorStyle = { "--relationship-color": color } as CSSProperties;
+  // The outer rectangle keeps the stroke and arrow visible. The inner one
+  // cuts out the label, including its padding, from every branch in a bundle.
+  const clipReach = Math.max(1_000_000, gradientRadius + 160);
+  const hasGap = showLabel && labelSize.width > 0;
 
   // --- Drag handlers ---
   // We use pointer-capture so the label keeps receiving events even when the
@@ -123,16 +154,20 @@ function CustomEdge({
   // via currentTarget to avoid a state-driven re-render during the drag loop.
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isZippable) return;
+    if (!isZippable || e.button !== 0) return;
     e.stopPropagation();
+    dragStart.current = { x: e.clientX, y: e.clientY };
+    dragged.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.style.cursor = "grabbing";
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    // e.buttons is 0 when no button is pressed, i.e. not dragging.
-    if (!isZippable || !e.buttons) return;
+    const start = dragStart.current;
+    if (!isZippable || !start || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     e.stopPropagation();
+    if (!dragged.current && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 3) return;
+    dragged.current = true;
 
     // Convert screen coords → flow-space coords.
     const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -153,53 +188,75 @@ function CustomEdge({
     onZipDrag!(bundleKey, newT);
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.releasePointerCapture(e.pointerId);
-    e.currentTarget.style.cursor = isZippable ? "grab" : "default";
+  const handleLostPointerCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStart.current = null;
+    e.currentTarget.style.removeProperty("cursor");
   };
 
   return (
-    <>
+    <g
+      className="relationship-edge"
+      style={colorStyle}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+    >
+      {(active || hasGap) && (
+        <defs>
+          {active && (
+            <radialGradient id={gradientId} gradientUnits="userSpaceOnUse" cx={displayLabelX} cy={displayLabelY} r={gradientRadius}>
+              <stop offset="0%" className="relationship-edge-highlight" />
+              <stop offset="100%" stopColor={color} />
+            </radialGradient>
+          )}
+          {hasGap && (
+            <clipPath id={clipId}>
+              <path
+                clipRule="evenodd"
+                d={`M ${displayLabelX - clipReach} ${displayLabelY - clipReach} h ${2 * clipReach} v ${2 * clipReach} h ${-2 * clipReach} Z
+                    M ${displayLabelX - labelSize.width / 2} ${displayLabelY - labelSize.height / 2} h ${labelSize.width} v ${labelSize.height} h ${-labelSize.width} Z`}
+              />
+            </clipPath>
+          )}
+        </defs>
+      )}
       <BaseEdge
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
         style={{
-          stroke: color,
+          stroke: active ? `url("#${gradientId}")` : color,
+          clipPath: hasGap || (isInBundle && !isBundleLeader && bundleKey) ? `url("#${clipId}")` : undefined,
           strokeWidth: selected ? 2.5 : 1.5,
           opacity: selected ? 1 : 0.7,
         }}
       />
 
-      {label && isBundleLeader && (
+      {showLabel && (
         <EdgeLabelRenderer>
           <div
-            className={`absolute px-2.5 py-1 rounded-md text-xs font-medium tracking-[-0.005em]${isZippable ? " nopan" : ""}`}
+            ref={labelRef}
+            className={`relationship-edge-label nopan${isZippable ? " relationship-edge-label-draggable" : ""}`}
+            data-active={active || undefined}
+            title={label}
             style={{
-              transform: `translate(-50%, -50%) translate(${displayLabelX}px, ${displayLabelY - labelOffsetY}px)`,
-              backgroundColor: isBundleLabel
-                ? "var(--app-surface)"
-                : `${color}${bgAlpha}`,
-              color,
-              border: `1px solid ${color}${selected ? "70" : "40"}`,
-              maxWidth: 200,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              // Zippable labels are interactive; singleton labels stay passive.
-              pointerEvents: isZippable ? "auto" : "none",
-              cursor:       isZippable ? "grab"  : "default",
-              userSelect:   "none",
+              ...colorStyle,
+              transform: `translate(-50%, -50%) translate(${displayLabelX}px, ${displayLabelY}px)`,
             }}
             onPointerDown={isZippable ? handlePointerDown : undefined}
             onPointerMove={isZippable ? handlePointerMove : undefined}
-            onPointerUp={isZippable ? handlePointerUp : undefined}
+            onLostPointerCapture={isZippable ? handleLostPointerCapture : undefined}
+            onClick={isZippable ? (event) => {
+              if (dragged.current) event.stopPropagation();
+              dragged.current = false;
+            } : undefined}
           >
-            {label}
+            <span className="relationship-edge-label-text">{label}</span>
           </div>
         </EdgeLabelRenderer>
       )}
-    </>
+    </g>
   );
 }
 
