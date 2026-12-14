@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Check, Command, Ellipsis, Eye, Filter, Keyboard, Moon, Pencil, Sun, X,
+  Check, Command, Ellipsis, Eye, Filter, Keyboard, Moon, Pencil, Settings, Sun, X,
 } from "lucide-react";
 import Breadcrumbs from "../Navigation/Breadcrumbs";
 import type { Breadcrumb, RelationshipDefinition } from "../../types";
@@ -16,6 +16,7 @@ interface HeaderProps {
   onNavigateBreadcrumb: (index: number) => void;
   onOpenCommandPalette: () => void;
   onGoHome?: () => void;
+  onOpenProjectSettings?: () => void;
   customRelationships?: RelationshipDefinition[];
 }
 
@@ -24,6 +25,7 @@ export default function Header({
   onNavigateBreadcrumb,
   onOpenCommandPalette,
   onGoHome,
+  onOpenProjectSettings,
   customRelationships = [],
 }: HeaderProps) {
   const themeMode = useUIStore((s) => s.themeMode);
@@ -155,6 +157,19 @@ export default function Header({
           >
             {(close) => (
               <>
+                {onOpenProjectSettings && (
+                  <button
+                    type="button"
+                    className="canvas-toolbar-option"
+                    onClick={() => {
+                      close();
+                      onOpenProjectSettings();
+                    }}
+                  >
+                    <Settings aria-hidden="true" />
+                    Project settings
+                  </button>
+                )}
                 <button type="button" className="canvas-toolbar-option" onClick={() => { close(); onOpenCommandPalette(); }}>
                   <Command aria-hidden="true" />
                   Command palette

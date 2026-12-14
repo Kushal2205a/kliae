@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Settings } from "lucide-react";
 import CanvasToolDock from "./CanvasToolDock";
 import Header from "./Header";
 import type { Breadcrumb, RelationshipDefinition } from "../../types";
@@ -51,6 +50,7 @@ export default function AppShell({
         onNavigateBreadcrumb={onNavigateBreadcrumb}
         onOpenCommandPalette={onOpenCommandPalette}
         onGoHome={onGoHome}
+        onOpenProjectSettings={onOpenProjectSettings}
         customRelationships={customRelationships}
       />
       <div className="flex-1 flex overflow-hidden">
@@ -72,18 +72,6 @@ export default function AppShell({
             onUndo={onUndo}
           />
 
-          {onOpenProjectSettings && (
-            <button
-              type="button"
-              className="absolute right-4 top-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border bg-[var(--app-panel)] shadow-xl backdrop-blur transition-colors hover:bg-[var(--app-surface-2)]"
-              style={{ borderColor: "var(--app-border)", color: "var(--app-muted)" }}
-              aria-label="Project settings"
-              title="Project settings"
-              onClick={onOpenProjectSettings}
-            >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
         </main>
       </div>
     </div>
