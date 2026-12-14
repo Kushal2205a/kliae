@@ -7,11 +7,12 @@ const MIN_STROKE_PX = 1.2;
 interface Props {
   objects: CanvasObject[];
   selectedId: string | null;
+  editingLabelId?: string;
   dragOverridesRef: RefObject<Map<string, DragOverride>>;
   tick: number;
 }
 
-export function CanvasRenderer({ objects, selectedId, dragOverridesRef, tick }: Props) {
+export function CanvasRenderer({ objects, selectedId, editingLabelId, dragOverridesRef, tick }: Props) {
   const transform = useStore((s) => s.transform);
   const [panX, panY, zoom] = transform;
 
@@ -83,7 +84,7 @@ export function CanvasRenderer({ objects, selectedId, dragOverridesRef, tick }: 
                   fill="rgba(34,197,94,0.85)"
                 />
               )}
-              {obj.text && (
+              {obj.text && obj.id !== editingLabelId && (
                 <text
                   x={x + w / 2}
                   y={y - 8}

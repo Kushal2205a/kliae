@@ -21,6 +21,7 @@ import { useFilterStore } from "../../stores/useFilterStore";
 import { GraphCallbacksProvider } from "./GraphCallbacks";
 import { CanvasRenderer } from "../Canvas/CanvasRenderer";
 import { CanvasOverlay } from "../Canvas/CanvasOverlay";
+import CanvasLabelEditor from "../Canvas/CanvasLabelEditor";
 import { MoveNodeCommand } from "../../commands/MoveNodeCommand";
 import { CreateCanvasObjectCommand, UpdateCanvasObjectCommand, DeleteCanvasObjectCommand } from "../../commands/CanvasCommands";
 import { DeleteEdgeCommand } from "../../commands/DeleteEdgeCommand";
@@ -879,7 +880,8 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     (event: React.PointerEvent) => {
       if (currentTool !== "select") return;
       const target = event.target as HTMLElement;
-      if (target.closest(".react-flow__node, .react-flow__edge")) return;
+      // React Flow portals edge labels outside the edge's SVG group.
+      if (target.closest(".react-flow__node, .react-flow__edge, .relationship-edge-label")) return;
 
       // React Flow prevents the browser's normal focus transfer while
       // starting a pane drag. Explicitly leave the editor so the next paste
@@ -1027,10 +1029,11 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   const onEdgeClick = useCallback(
     (_event: any, edge: any) => {
       if (edge.data?.edgeId) {
+        setSelectedCanvasObjectId(null);
         openRelationshipInspector(edge.data.edgeId);
       }
     },
-    [openRelationshipInspector],
+    [openRelationshipInspector, setSelectedCanvasObjectId],
   );
 
   // --- Canvas command helpers ---
@@ -1189,17 +1192,10 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     [graph.id, executeCmd, setSelectedCanvasObjectId],
   );
 
-  const handleEditText = useCallback(
-    async (id: string) => {
-      const obj = graph.canvas.objects.find((o) => o.id === id);
-      if (!obj) return;
-      const newText = prompt("Edit text:", obj.text || "");
-      if (newText !== null) {
-        await executeCmd(new UpdateCanvasObjectCommand(graph.id, id, { text: newText || "" }));
-      }
-    },
-    [graph.id, graph.canvas.objects, executeCmd],
-  );
+  const [editingText, setEditingText] = useState<{ graphId: string; objectId: string } | null>(null);
+  const objectToEdit = editingText?.graphId === graph.id
+    ? graph.canvas.objects.find((object) => object.id === editingText.objectId)
+    : undefined;
 
   const handleGroupNodes = useCallback(
     async (objectId: string) => {
@@ -1305,6 +1301,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       <CanvasRenderer
         objects={graph.canvas.objects}
         selectedId={selectedCanvasObjectId}
+        editingLabelId={objectToEdit?.id}
         dragOverridesRef={dragOverridesRef}
         tick={tick}
       />
@@ -1377,9 +1374,19 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
         onCommitMove={handleCommitMove}
         onCommitResize={handleCommitResize}
         onDeleteObject={handleDeleteObject}
-        onEditText={handleEditText}
+        onEditText={(objectId) => setEditingText({ graphId: graph.id, objectId })}
         onGroupNodes={handleGroupNodes}
       />
+      {objectToEdit && (
+        <CanvasLabelEditor
+          key={objectToEdit.id}
+          canvasRef={wrapperRef}
+          anchor={{ x: objectToEdit.x + objectToEdit.width / 2, y: objectToEdit.y }}
+          initialText={objectToEdit.text ?? ""}
+          onClose={() => setEditingText(null)}
+          onSave={(text) => executeCmd(new UpdateCanvasObjectCommand(graph.id, objectToEdit.id, { text }))}
+        />
+      )}
       {copyNotice !== null && (
         <div
           className="absolute left-1/2 top-16 z-50 -translate-x-1/2 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-2xl backdrop-blur"
