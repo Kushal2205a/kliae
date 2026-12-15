@@ -8,6 +8,7 @@ import {
   useEdgesState,
   useReactFlow,
   type Connection,
+  type Node as FlowNode,
   ReactFlowProvider,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -34,6 +35,7 @@ import type { WorkspaceService } from "../../services/WorkspaceService";
 import type { Graph, CanvasObject, DragOverride, NodeContentDocument } from "../../types";
 import { DEFAULT_CANVAS_STYLE, ANCHOR_NODE_TYPE } from "../../types";
 import { readClipboardImages } from "../../utils/clipboardImage";
+import { findNodePosition, type NodeRect } from "../../utils/nodePlacement";
 
 const nodeTypes = { concept: ConceptNode, anchor: AnchorNode };
 const edgeTypes = { "custom-edge": CustomEdge };
@@ -56,20 +58,6 @@ function getNodeDims(node: any): { width: number; height: number } {
   const height = node.measured?.height ?? node.height ?? (typeof node.data?.height === "number" ? node.data.height : 56);
   return { width, height };
 }
-
-function rectsOverlap(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-): boolean {
-  return !(
-    a.x + a.width <= b.x ||
-    a.x >= b.x + b.width ||
-    a.y + a.height <= b.y ||
-    a.y >= b.y + b.height
-  );
-}
-
-type Rect = { x: number; y: number; width: number; height: number };
 
 // Default dims assumed for a brand-new node before it has rendered/measured
 // itself. Matches BaseNode's fallback width/height.
@@ -142,92 +130,9 @@ function computeGraphFingerprint(graph: Graph, converter: ConverterService): str
 
 const defaultEdgeOptions = { type: "custom-edge", animated: false } as const;
 
-const SPAWN_VIEWPORT_TRIES = 20;
-const SPAWN_EXPANSION_ROUNDS = 3;
-const SPAWN_EXPANSION_TRIES_PER_ROUND = 15;
-const SPAWN_EXPANSION_STEP = 0.25; // +25% of original viewport size per round
-
-const SPAWN_CASCADE_STEP = 32;
-const SPAWN_CASCADE_MAX_TRIES = 40;
-
-function collectExistingRects(existingNodes: any[]): Rect[] {
+function collectExistingRects(existingNodes: FlowNode[]): NodeRect[] {
   return existingNodes
-    .map((node) => {
-      const position = node.positionAbsolute ?? node.position;
-      if (!position) return null;
-      const { width, height } = getNodeDims(node);
-      return { x: position.x, y: position.y, width, height };
-    })
-    .filter((r): r is Rect => r !== null);
-}
-
-function candidateCollides(candidate: { x: number; y: number }, existingRects: Rect[]): boolean {
-  const candidateRect: Rect = { ...candidate, width: NEW_NODE_WIDTH, height: NEW_NODE_HEIGHT };
-  return existingRects.some((r) => rectsOverlap(candidateRect, r));
-}
-
-/** Uniformly random point inside `rect`, inset so the new node fully fits within it. */
-function randomPointInRect(rect: Rect): { x: number; y: number } {
-  const minX = rect.x;
-  const maxX = rect.x + rect.width - NEW_NODE_WIDTH;
-  const minY = rect.y;
-  const maxY = rect.y + rect.height - NEW_NODE_HEIGHT;
-
-  const x = maxX > minX ? minX + Math.random() * (maxX - minX) : rect.x + rect.width / 2 - NEW_NODE_WIDTH / 2;
-  const y = maxY > minY ? minY + Math.random() * (maxY - minY) : rect.y + rect.height / 2 - NEW_NODE_HEIGHT / 2;
-  return { x, y };
-}
-
-/** `rect` padded outward by `factor` of its own width/height on every side. */
-function expandRect(rect: Rect, factor: number): Rect {
-  const padX = rect.width * factor;
-  const padY = rect.height * factor;
-  return { x: rect.x - padX, y: rect.y - padY, width: rect.width + padX * 2, height: rect.height + padY * 2 };
-}
-
-/**
- * Last-resort fallback: walks a diagonal cascade (like Figma/Miro paste
- * offset) from `origin` until it finds a spot that doesn't overlap any
- * existing node. Always terminates.
- */
-function cascadeFallback(origin: { x: number; y: number }, existingRects: Rect[]): { x: number; y: number } {
-  let candidate = { x: origin.x, y: origin.y };
-  for (let i = 0; i < SPAWN_CASCADE_MAX_TRIES; i++) {
-    if (!candidateCollides(candidate, existingRects)) return candidate;
-    candidate = { x: origin.x + SPAWN_CASCADE_STEP * (i + 1), y: origin.y + SPAWN_CASCADE_STEP * (i + 1) };
-  }
-  return candidate;
-}
-
-/**
- * Picks a random, node-free spawn point within the current viewport.
- * Phase 1: sample randomly inside the visible viewport rect.
- * Phase 2: if the viewport is packed, expand the search rect outward in
- * three rounds (+25%, +50%, +75% of the original size) and keep sampling.
- * Phase 3: if still nothing, fall back to a guaranteed diagonal cascade
- * from the viewport center.
- */
-function findFreeSpawnPosition(viewportRect: Rect, existingNodes: any[]): { x: number; y: number } {
-  const existingRects = collectExistingRects(existingNodes);
-
-  for (let i = 0; i < SPAWN_VIEWPORT_TRIES; i++) {
-    const candidate = randomPointInRect(viewportRect);
-    if (!candidateCollides(candidate, existingRects)) return candidate;
-  }
-
-  for (let round = 1; round <= SPAWN_EXPANSION_ROUNDS; round++) {
-    const rect = expandRect(viewportRect, SPAWN_EXPANSION_STEP * round);
-    for (let i = 0; i < SPAWN_EXPANSION_TRIES_PER_ROUND; i++) {
-      const candidate = randomPointInRect(rect);
-      if (!candidateCollides(candidate, existingRects)) return candidate;
-    }
-  }
-
-  const origin = {
-    x: viewportRect.x + viewportRect.width / 2 - NEW_NODE_WIDTH / 2,
-    y: viewportRect.y + viewportRect.height / 2 - NEW_NODE_HEIGHT / 2,
-  };
-  return cascadeFallback(origin, existingRects);
+    .map((node) => ({ ...node.position, ...getNodeDims(node) }));
 }
 
 function getFlowNodeCenter(node: any, positionOverride?: { x: number; y: number }): { x: number; y: number } | null {
@@ -265,7 +170,7 @@ function getCoveredCanvasObjects(obj: CanvasObject, canvasObjects: CanvasObject[
 export interface GraphCanvasHandle {
   editNodeContent: () => void;
   renameHoveredNode: () => void;
-  /** Finds a random, node-free spot to spawn a new node within (or near) the current viewport. */
+  /** Finds a visible spawn point near the center of the current viewport. */
   getSpawnPosition: () => { x: number; y: number };
   /** Copies the currently-selected nodes into the in-memory clipboard. No-op if nothing is selected. */
   copySelectedNodes: () => void;
@@ -348,6 +253,19 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     [screenToFlowPosition],
   );
 
+  const getSpawnPosition = useCallback(() => {
+    const bounds = wrapperRef.current?.querySelector(".react-flow")?.getBoundingClientRect();
+    if (!bounds) return { x: 0, y: 0 };
+
+    const topLeft = screenToFlowPosition({ x: bounds.left, y: bounds.top });
+    const bottomRight = screenToFlowPosition({ x: bounds.right, y: bounds.bottom });
+    return findNodePosition(
+      { ...topLeft, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y },
+      collectExistingRects(getNodes()),
+      { width: NEW_NODE_WIDTH, height: NEW_NODE_HEIGHT },
+    );
+  }, [getNodes, screenToFlowPosition]);
+
   const copySelectedNodes = useCallback(() => {
     const selected = getNodes().filter((n: any) => n.selected && n.type !== ANCHOR_NODE_TYPE);
     if (selected.length === 0) return;
@@ -394,19 +312,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
 
     // Anchor the paste near the last known cursor position, falling back to
     // a free spot in the viewport if the cursor was never tracked yet.
-    const bounds = wrapperRef.current?.getBoundingClientRect();
-    const fallbackAnchor = bounds
-      ? findFreeSpawnPosition(
-        {
-          x: screenToFlowPosition({ x: bounds.left, y: bounds.top }).x,
-          y: screenToFlowPosition({ x: bounds.left, y: bounds.top }).y,
-          width: bounds.width,
-          height: bounds.height,
-        },
-        getNodes(),
-      )
-      : { x: 0, y: 0 };
-    const anchor = lastCursorFlowPosRef.current ?? fallbackAnchor;
+    const anchor = lastCursorFlowPosRef.current ?? getSpawnPosition();
 
     // Preserve relative layout between copied nodes: shift everyone by the
     // same delta so the group's top-left corner lands at `anchor`.
@@ -437,7 +343,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       await commandHistoryService.execute(new PasteWithEdgesCommand(graph.id, nodeInputs, edgeInputs));
       onGraphChanged();
     })();
-  }, [commandHistoryService, graph.id, getNodes, screenToFlowPosition, onGraphChanged]);
+  }, [commandHistoryService, graph.id, getSpawnPosition, onGraphChanged]);
 
   const deleteSelectedNodes = useCallback(() => {
     const ids = getNodes()
@@ -572,26 +478,12 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       );
       if (node) useUIStore.getState().setPendingEditNodeId(node.id);
     },
-    getSpawnPosition: () => {
-      const bounds = wrapperRef.current?.getBoundingClientRect();
-      if (!bounds) return { x: 0, y: 0 };
-
-      const topLeft = screenToFlowPosition({ x: bounds.left, y: bounds.top });
-      const bottomRight = screenToFlowPosition({ x: bounds.right, y: bounds.bottom });
-      const viewportRect = {
-        x: topLeft.x,
-        y: topLeft.y,
-        width: bottomRight.x - topLeft.x,
-        height: bottomRight.y - topLeft.y,
-      };
-
-      return findFreeSpawnPosition(viewportRect, getNodes());
-    },
+    getSpawnPosition,
     copySelectedNodes,
     pasteClipboard,
     deleteSelectedNodes,
     deleteSelectedEdges,
-  }), [screenToFlowPosition, getNodes, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
+  }), [getNodes, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
 
 
   // --- Zip state: stores each bundle's current zip-point ratio (0–1) ---
