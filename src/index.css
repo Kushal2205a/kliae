@@ -102,6 +102,12 @@
   --concept-anchor-border: transparent;
 }
 
+.kliae-node-drop-target .kliae-concept {
+  outline: 2px solid var(--concept-selected-border);
+  outline-offset: 3px;
+  box-shadow: var(--concept-selected-shadow);
+}
+
 [data-theme="dark"] .kliae-concept {
   --concept-selected-shadow: 0 0 20px var(--concept-rim-glow), var(--shadow-2);
   --concept-anchor-center: #f0efeb;

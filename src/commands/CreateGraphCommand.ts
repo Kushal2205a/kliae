@@ -9,6 +9,11 @@ export class CreateGraphCommand implements Command {
   private parentNodeId?: string;
   private graphId?: string;
   private anchorNodeId?: string;
+  private previousChildGraphId?: string;
+
+  get createdGraphId(): string | undefined {
+    return this.graphId;
+  }
 
   constructor(name: string, parentNodeId?: string) {
     this.name = name;
@@ -16,10 +21,16 @@ export class CreateGraphCommand implements Command {
   }
 
   async execute(ctx: CommandContext): Promise<void> {
+    this.graphId = undefined;
+    this.anchorNodeId = undefined;
+    this.previousChildGraphId = this.parentNodeId
+      ? ctx.nodeService.getNode(this.parentNodeId)?.childGraphId
+      : undefined;
     const graph = await ctx.graphService.create(this.name, this.parentNodeId);
     this.graphId = graph.id;
 
-    if (this.parentNodeId) {
+    if (!this.parentNodeId) return;
+    try {
       await ctx.nodeService.update(this.parentNodeId, { childGraphId: graph.id });
 
       // Seed the new graph with a read only anchor node representing the
@@ -34,19 +45,31 @@ export class CreateGraphCommand implements Command {
 
       this.anchorNodeId = anchorNode.id;
       ctx.graphService.addNodeId(graph.id, anchorNode.id, anchorView);
+      await ctx.graphService.save(graph);
+    } catch (error) {
+      await this.undo(ctx).catch((cleanupError: unknown) => {
+        console.error("Could not clean up a failed subgraph creation", cleanupError);
+      });
+      throw error;
     }
   }
 
-  undo(ctx: CommandContext): void {
+  async undo(ctx: CommandContext): Promise<void> {
     if (!this.graphId) return;
-    ctx.graphService.delete(this.graphId);
 
-    if (this.anchorNodeId) {
-      ctx.nodeService.delete(this.anchorNodeId);
-    }
+    const breadcrumb = ctx.navigationService.getBreadcrumbs().findIndex(({ graphId }) => graphId === this.graphId);
+    if (breadcrumb > 0) ctx.navigationService.navigateToBreadcrumb(breadcrumb - 1);
 
     if (this.parentNodeId) {
-      ctx.nodeService.update(this.parentNodeId, { childGraphId: undefined });
+      await ctx.nodeService.update(this.parentNodeId, { childGraphId: this.previousChildGraphId });
     }
+
+    await ctx.graphService.delete(this.graphId);
+
+    if (this.anchorNodeId) {
+      await ctx.nodeService.delete(this.anchorNodeId);
+    }
+    this.graphId = undefined;
+    this.anchorNodeId = undefined;
   }
 }

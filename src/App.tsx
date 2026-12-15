@@ -14,6 +14,7 @@ import { WorkspaceValidator } from "./services/WorkspaceValidator";
 import { CreateNodeCommand } from "./commands/CreateNodeCommand";
 import { CreateEdgeCommand } from "./commands/CreateEdgeCommand";
 import { CreateGraphCommand } from "./commands/CreateGraphCommand";
+import { NestNodeCommand } from "./commands/NestNodeCommand";
 import { UpdateNodeCommand } from "./commands/UpdateNodeCommand";
 import { DeleteNodeCommand } from "./commands/DeleteNodeCommand";
 import { ResizeNodeCommand } from "./commands/ResizeNodeCommand";
@@ -83,7 +84,7 @@ export default function App() {
     const edgeService = new EdgeService(workspaceService, eventBus);
     const graphService = new GraphService(workspaceService, eventBus);
     const navigationService = new NavigationService(graphService, nodeService, eventBus);
-    const converterService = new ConverterService(nodeService, edgeService, workspaceService);
+    const converterService = new ConverterService(nodeService, edgeService, workspaceService, graphService);
     const validator = new WorkspaceValidator(nodeService, edgeService, graphService, workspaceService);
 
     const commandCtx: CommandContext = {
@@ -291,16 +292,18 @@ export default function App() {
   const handleUndo = useCallback(async () => {
     const s = servicesRef.current;
     if (!s) return;
-    await s.commandHistoryService.undo();
+    const command = await s.commandHistoryService.undo();
+    if (command?.type === "nest-node") buildRelationshipIndex();
     refreshGraph();
-  }, [refreshGraph]);
+  }, [refreshGraph, buildRelationshipIndex]);
 
   const handleRedo = useCallback(async () => {
     const s = servicesRef.current;
     if (!s) return;
-    await s.commandHistoryService.redo();
+    const command = await s.commandHistoryService.redo();
+    if (command?.type === "nest-node") buildRelationshipIndex();
     refreshGraph();
-  }, [refreshGraph]);
+  }, [refreshGraph, buildRelationshipIndex]);
 
   const handleNavigateBreadcrumb = useCallback(
     (index: number) => {
@@ -404,6 +407,14 @@ export default function App() {
     if (ui.contentEditNodeIds !== null) ui.setContentMode("view");
     setView("welcome");
   }, []);
+
+  const handleNestNode = useCallback(async (graphId: string, nodeId: string, parentNodeId: string) => {
+    const s = servicesRef.current;
+    if (!s) return;
+    await s.commandHistoryService.execute(new NestNodeCommand(graphId, nodeId, parentNodeId));
+    buildRelationshipIndex();
+    refreshGraph();
+  }, [buildRelationshipIndex, refreshGraph]);
 
   const handleCreateNode = useCallback(async () => {
     const s = servicesRef.current;
@@ -595,6 +606,7 @@ export default function App() {
             onUpdateNodeContent={handleUpdateNodeContent}
             onResizeNode={handleResizeNode}
             onOpenNodeGraph={handleOpenNodeGraph}
+            onNestNode={handleNestNode}
             onDeleteNode={handleDeleteNode}
             onGraphChanged={refreshGraph}
           />

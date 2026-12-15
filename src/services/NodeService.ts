@@ -125,11 +125,22 @@ export class NodeService {
     this.nodes.set(node.id, node);
   }
 
+  async restore(node: Node, view: NodeView): Promise<void> {
+    await persistNode(node, this.workspaceService);
+    this.setNode(node);
+    this.setView(view.graphId, view);
+    this.eventBus.emit({ type: "node:created", payload: { node, view } });
+  }
+
   setView(graphId: string, view: NodeView): void {
     if (!this.views.has(graphId)) {
       this.views.set(graphId, new Map());
     }
     this.views.get(graphId)!.set(view.nodeId, view);
+  }
+
+  removeView(graphId: string, nodeId: string): void {
+    this.views.get(graphId)?.delete(nodeId);
   }
 
   clear(): void {

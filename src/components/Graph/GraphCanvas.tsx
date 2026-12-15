@@ -9,6 +9,7 @@ import {
   useReactFlow,
   type Connection,
   type Node as FlowNode,
+  type OnNodeDrag,
   ReactFlowProvider,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -192,6 +193,7 @@ interface GraphCanvasInnerProps {
   onUpdateNodeContent: (nodeId: string, content: NodeContentDocument) => void;
   onResizeNode: (nodeId: string, width: number, height: number) => void;
   onOpenNodeGraph: (nodeId: string) => void;
+  onNestNode: (graphId: string, nodeId: string, parentNodeId: string) => Promise<void>;
   onDeleteNode: (nodeId: string) => void;
   onGraphChanged: () => void;
 }
@@ -206,6 +208,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   onUpdateNodeContent,
   onResizeNode,
   onOpenNodeGraph,
+  onNestNode,
   onDeleteNode,
   onGraphChanged,
 }, ref) {
@@ -243,6 +246,11 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   }>({ nodes: [], edges: [] });
   const lastCursorFlowPosRef = useRef<{ x: number; y: number } | null>(null);
   const hoveredNodeIdRef = useRef<string | null>(null);
+  const dropTargetRef = useRef<{ graphId: string; nodeId: string; parentNodeId: string } | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [nestingNode, setNestingNode] = useState(false);
+  const nestingNodeRef = useRef(false);
+  const [nestError, setNestError] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState<{ nodeCount: number; edgeCount: number } | null>(null);
   const copyNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -273,7 +281,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     const indexById = new Map(selected.map((n: any, i: number) => [n.id, i]));
 
     const copiedEdges = (edges as any[])
-      .filter((e) => indexById.has(e.source) && indexById.has(e.target) && e.data?.relationshipType)
+      .filter((e) => indexById.has(e.source) && indexById.has(e.target) && e.data?.relationshipType && !e.data.projected)
       .map((e) => ({
         sourceIndex: indexById.get(e.source)!,
         targetIndex: indexById.get(e.target)!,
@@ -517,6 +525,9 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     renderedGraphIdRef.current = graph.id;
     if (!sameGraph) {
       hoveredNodeIdRef.current = null;
+      dropTargetRef.current = null;
+      setDropTargetId(null);
+      setNestError(null);
       const ui = useUIStore.getState();
       if (ui.contentEditNodeIds !== null) ui.setContentMode("view");
     }
@@ -605,7 +616,10 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   // state and position tracking) — we fade them instead. Nodes that are the
   // source OR target of at least one surviving edge stay full-opacity.
   const displayNodes = useMemo(() => {
-    if (!filterActive || selectedFilterKeys.size === 0) return nodes;
+    const highlighted = dropTargetId
+      ? nodes.map((node) => node.id === dropTargetId ? { ...node, className: "kliae-node-drop-target" } : node)
+      : nodes;
+    if (!filterActive || selectedFilterKeys.size === 0) return highlighted;
 
     const connectedNodeIds = new Set<string>();
     for (const edge of filteredEdges as any[]) {
@@ -613,7 +627,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       connectedNodeIds.add(edge.target);
     }
 
-    return (nodes as any[]).map((node) =>
+    return highlighted.map((node) =>
       connectedNodeIds.has(node.id)
         ? node
         : {
@@ -621,7 +635,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           style: { ...node.style, opacity: 0.2, pointerEvents: "none" },
         },
     );
-  }, [nodes, filteredEdges, filterActive, selectedFilterKeys]);
+  }, [nodes, dropTargetId, filteredEdges, filterActive, selectedFilterKeys]);
 
 
   //
@@ -807,17 +821,68 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   const pendingPosChangesRef = useRef<any[]>([]);
   const dragRafRef = useRef(0);
 
+  const clearDropTarget = useCallback(() => {
+    dropTargetRef.current = null;
+    setDropTargetId(null);
+  }, []);
+
+  const onNodeDrag: OnNodeDrag = useCallback((_event, dragged, draggedNodes) => {
+    if (currentTool !== "select" || draggedNodes.length !== 1 ||
+      dragged.type === ANCHOR_NODE_TYPE || nestingNodeRef.current) {
+      clearDropTarget();
+      return;
+    }
+    const center = getFlowNodeCenter(dragged);
+    const target = center && getNodes().find((candidate) => {
+      if (candidate.id === dragged.id || candidate.type === ANCHOR_NODE_TYPE ||
+        candidate.style?.pointerEvents === "none") return false;
+      const { x, y } = candidate.position;
+      const { width, height } = getNodeDims(candidate);
+      return center.x >= x && center.x <= x + width && center.y >= y && center.y <= y + height;
+    });
+    dropTargetRef.current = target ? { graphId: graph.id, nodeId: dragged.id, parentNodeId: target.id } : null;
+    setDropTargetId(target?.id ?? null);
+  }, [clearDropTarget, currentTool, getNodes, graph.id]);
+
   const onNodesChangeWrapper = useCallback(
     (changes: any) => {
+      const finalPositions = changes.filter((change: any) => change.type === "position" && change.dragging === false);
+      const drop = dropTargetRef.current;
+      const nest = !nestingNodeRef.current && drop?.graphId === graph.id &&
+        finalPositions.length === 1 && finalPositions[0].id === drop.nodeId ? drop : null;
+      if (nest) {
+        const previousPosition = graph.views.nodeViews[nest.nodeId]?.position;
+        nestingNodeRef.current = true;
+        setNestingNode(true);
+        setNestError(null);
+        clearDropTarget();
+        void onNestNode(nest.graphId, nest.nodeId, nest.parentNodeId)
+          .catch((error: unknown) => {
+            console.error("Could not move node into subgraph", error);
+            if (renderedGraphIdRef.current !== nest.graphId) return;
+            if (previousPosition) {
+              setNodes((current) => current.map((node) => node.id === nest.nodeId
+                ? { ...node, position: previousPosition, dragging: false }
+                : node));
+            }
+            setNestError("Couldn’t move this node into the subgraph.");
+          })
+          .finally(() => {
+            nestingNodeRef.current = false;
+            setNestingNode(false);
+          });
+      }
+
       for (const change of changes) {
-        if (change.type === "position" && change.dragging === false) {
+        if (change.type === "position" && change.dragging === false && change.id !== nest?.nodeId) {
           const node = nodes.find((n: any) => n.id === change.id);
           if (!node || !change.position) continue;
           void (async () => {
             const nId = node.data?.nodeId as string | undefined;
             if (nId) {
+              const previousPosition = graph.views.nodeViews[nId]?.position ?? node.position;
               await commandHistoryService.execute(
-                new MoveNodeCommand(graph.id, nId, { x: node.position.x, y: node.position.y }, change.position),
+                new MoveNodeCommand(graph.id, nId, previousPosition, change.position),
               );
             }
 
@@ -875,7 +940,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
         }
       }
     },
-    [graph.id, graph.canvas.objects, nodes, commandHistoryService, onNodesChange],
+    [graph, nodes, commandHistoryService, onNodesChange, onNestNode, clearDropTarget, setNodes],
   );
 
   // Cleanup throttled rAF on unmount
@@ -1222,6 +1287,10 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           onEdgesChange={onEdgesChangeWrapper}
           onConnect={onConnect}
           onNodeDoubleClick={onNodeDoubleClick}
+          onNodeDragStart={() => { clearDropTarget(); setNestError(null); }}
+          onNodeDrag={onNodeDrag}
+          onNodeDragStop={clearDropTarget}
+          nodesDraggable={!nestingNode}
           onNodeMouseEnter={(_event, node) => { hoveredNodeIdRef.current = node.id; }}
           onNodeMouseLeave={(_event, node) => {
             if (hoveredNodeIdRef.current === node.id) hoveredNodeIdRef.current = null;
@@ -1280,6 +1349,15 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
           onClose={() => setEditingText(null)}
           onSave={(text) => executeCmd(new UpdateCanvasObjectCommand(graph.id, objectToEdit.id, { text }))}
         />
+      )}
+      {nestError && (
+        <div
+          role="alert"
+          className="pointer-events-none absolute left-1/2 top-16 z-50 -translate-x-1/2 rounded-lg border px-3 py-1.5 text-xs shadow-2xl"
+          style={{ background: "var(--app-surface)", borderColor: "var(--app-border)", color: "var(--app-danger-text)" }}
+        >
+          {nestError}
+        </div>
       )}
       {copyNotice !== null && (
         <div

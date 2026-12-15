@@ -6,34 +6,47 @@ export class CommandHistoryService {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
   private ctx: CommandContext;
+  private pending: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: CommandContext) {
     this.ctx = ctx;
   }
 
-  async execute(command: Command): Promise<void> {
-    await command.execute(this.ctx);
-    this.undoStack.push(command);
-    if (this.undoStack.length > MAX_HISTORY) {
-      this.undoStack.shift();
-    }
-    this.redoStack = [];
+  execute(command: Command): Promise<void> {
+    return this.enqueue(async () => {
+      await command.execute(this.ctx);
+      this.undoStack.push(command);
+      if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
+      this.redoStack = [];
+    });
   }
 
-  async undo(): Promise<Command | undefined> {
-    const command = this.undoStack.pop();
-    if (!command) return undefined;
-    await command.undo(this.ctx);
-    this.redoStack.push(command);
-    return command;
+  undo(): Promise<Command | undefined> {
+    return this.enqueue(async () => {
+      const command = this.undoStack.at(-1);
+      if (!command) return undefined;
+      await command.undo(this.ctx);
+      this.undoStack.pop();
+      this.redoStack.push(command);
+      return command;
+    });
   }
 
-  async redo(): Promise<Command | undefined> {
-    const command = this.redoStack.pop();
-    if (!command) return undefined;
-    await command.execute(this.ctx);
-    this.undoStack.push(command);
-    return command;
+  redo(): Promise<Command | undefined> {
+    return this.enqueue(async () => {
+      const command = this.redoStack.at(-1);
+      if (!command) return undefined;
+      await command.execute(this.ctx);
+      this.redoStack.pop();
+      this.undoStack.push(command);
+      return command;
+    });
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.pending.then(operation, operation);
+    this.pending = result;
+    return result;
   }
 
   canUndo(): boolean {

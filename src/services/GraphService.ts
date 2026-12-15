@@ -7,6 +7,7 @@ import type { EventBus } from "./EventBus";
 
 export class GraphService {
   private graphs = new Map<string, Graph>();
+  private pendingSaves = new Map<string, Promise<void>>();
   private workspaceService: WorkspaceService;
   private eventBus: EventBus;
 
@@ -42,8 +43,15 @@ export class GraphService {
     };
 
     this.graphs.set(graphId, graph);
-    await this.save(graph);
-    await this.workspaceService.addGraphId(graphId);
+    try {
+      await this.save(graph);
+      await this.workspaceService.addGraphId(graphId);
+    } catch (error) {
+      await this.delete(graphId).catch((cleanupError: unknown) => {
+        console.error("Could not clean up a failed graph creation", cleanupError);
+      });
+      throw error;
+    }
 
     this.eventBus.emit({
       type: "graph:created",
@@ -59,6 +67,7 @@ export class GraphService {
 
     this.graphs.delete(id);
 
+    await this.pendingSaves.get(id)?.catch(() => undefined);
     const graphPath = await this.workspaceService.graphPath(id);
     if (await exists(graphPath)) {
       await remove(graphPath);
@@ -73,8 +82,17 @@ export class GraphService {
   }
 
   async save(graph: Graph): Promise<void> {
-    const path = await this.workspaceService.graphPath(graph.id);
-    await writeJSON(path, graph);
+    const previous = this.pendingSaves.get(graph.id);
+    const write = Promise.all([
+      previous?.catch(() => undefined),
+      this.workspaceService.graphPath(graph.id),
+    ]).then(([, path]) => writeJSON(path, graph));
+    this.pendingSaves.set(graph.id, write);
+    try {
+      await write;
+    } finally {
+      if (this.pendingSaves.get(graph.id) === write) this.pendingSaves.delete(graph.id);
+    }
   }
 
   setGraph(graph: Graph): void {

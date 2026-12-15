@@ -2,6 +2,7 @@ import { ANCHOR_NODE_TYPE, type Graph } from "../types";
 import type { NodeService } from "./NodeService";
 import type { EdgeService } from "./EdgeService";
 import type { WorkspaceService } from "./WorkspaceService";
+import type { GraphService } from "./GraphService";
 import { resolveRelationshipLabel, getRelationshipColor } from "../constants/relationships";
 
 interface ReactFlowNode {
@@ -28,6 +29,7 @@ interface ReactFlowEdge {
     displayLabel: string;
     description?: string;
     color?: string;
+    projected?: boolean;
     bundleId?: string;
     bundleSize?: number;
     isBundleLeader?: boolean;
@@ -43,11 +45,13 @@ export class ConverterService {
   private nodeService: NodeService;
   private edgeService: EdgeService;
   private workspaceService: WorkspaceService;
+  private graphService: GraphService;
 
-  constructor(nodeService: NodeService, edgeService: EdgeService, workspaceService: WorkspaceService) {
+  constructor(nodeService: NodeService, edgeService: EdgeService, workspaceService: WorkspaceService, graphService: GraphService) {
     this.nodeService = nodeService;
     this.edgeService = edgeService;
     this.workspaceService = workspaceService;
+    this.graphService = graphService;
   }
 
   toReactFlow(graph: Graph): { nodes: ReactFlowNode[]; edges: ReactFlowEdge[] } {
@@ -88,18 +92,30 @@ export class ConverterService {
     }
 
     const customRelationships = this.workspaceService.getCustomRelationships();
+    const visibleIds = new Set(nodes.map(({ id }) => id));
+    const anchor = nodes.find(({ type }) => type === ANCHOR_NODE_TYPE);
+    let nestedEndpoints: Map<string, string> | undefined;
+    const visibleEndpoint = (nodeId: string): string | undefined => {
+      if (visibleIds.has(nodeId)) return nodeId;
+      if (nodeId === graph.parentNodeId && anchor) return anchor.id;
+      nestedEndpoints ??= this.getNestedEndpoints(graph, visibleIds);
+      return nestedEndpoints.get(nodeId);
+    };
 
     for (const edgeId of graph.edgeIds) {
       const edge = this.edgeService.getEdge(edgeId);
       if (!edge) continue;
+      const source = visibleEndpoint(edge.sourceId);
+      const target = visibleEndpoint(edge.targetId);
+      if (!source || !target || (source === target && edge.sourceId !== edge.targetId)) continue;
 
       const displayLabel = resolveRelationshipLabel(edge.relationship);
       const relationshipColor = getRelationshipColor(edge.relationship, customRelationships);
 
       edges.push({
         id: edge.id,
-        source: edge.sourceId,
-        target: edge.targetId,
+        source,
+        target,
         sourceHandle: edge.sourceHandle,
         targetHandle: edge.targetHandle,
         type: "custom-edge",
@@ -110,6 +126,7 @@ export class ConverterService {
           displayLabel,
           description: edge.description,
           color: relationshipColor,
+          projected: source !== edge.sourceId || target !== edge.targetId,
         },
         label: displayLabel,
       });
@@ -155,5 +172,26 @@ export class ConverterService {
     }
 
     return { nodes, edges };
+  }
+
+  private getNestedEndpoints(graph: Graph, visibleIds: Set<string>): Map<string, string> {
+    const projected = new Map<string, string>();
+    const visited = new Set([graph.id]);
+
+    for (const id of visibleIds) {
+      const firstGraph = this.nodeService.getNode(id)?.childGraphId;
+      const stack = firstGraph ? [firstGraph] : [];
+      while (stack.length) {
+        const graphId = stack.pop()!;
+        if (visited.has(graphId)) continue;
+        visited.add(graphId);
+        for (const nestedId of this.graphService.getGraph(graphId)?.nodeIds ?? []) {
+          projected.set(nestedId, id);
+          const child = this.nodeService.getNode(nestedId)?.childGraphId;
+          if (child) stack.push(child);
+        }
+      }
+    }
+    return projected;
   }
 }

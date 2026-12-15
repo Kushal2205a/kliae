@@ -125,11 +125,22 @@ export class EdgeService {
     this.edges.set(edge.id, edge);
   }
 
+  async restore(edge: Edge, view: EdgeView): Promise<void> {
+    await writeJSON(await this.workspaceService.edgePath(edge.id), edge);
+    this.setEdge(edge);
+    this.setView(view.graphId, view);
+    this.eventBus.emit({ type: "edge:created", payload: { edge, view } });
+  }
+
   setView(graphId: string, view: EdgeView): void {
     if (!this.views.has(graphId)) {
       this.views.set(graphId, new Map());
     }
     this.views.get(graphId)!.set(view.edgeId, view);
+  }
+
+  removeView(graphId: string, edgeId: string): void {
+    this.views.get(graphId)?.delete(edgeId);
   }
 
   clear(): void {

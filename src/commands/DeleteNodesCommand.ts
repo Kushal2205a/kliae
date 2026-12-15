@@ -1,23 +1,11 @@
-import type { Command, CommandContext, Edge } from "../types";
+import type { Command, CommandContext, Edge, EdgeView, Graph, Node, NodeView } from "../types";
 
-interface DeletedNodeRecord {
-  nodeId: string;
-  nodeJson: string | null;
-  viewJson: string | null;
+interface DeletedEdge {
+  edge: Edge;
+  views: EdgeView[];
 }
 
-interface DeletedEdgeRecord {
-  edgeId: string;
-  graphId: string;
-  edgeJson: string;
-}
-
-/**
- * Deletes a set of nodes (and every edge touching any of them) as a single
- * undoable step. This is the multi-select counterpart to DeleteNodeCommand —
- * used when the user deletes several selected nodes at once, so Ctrl+Z
- * restores the whole selection in one go rather than one node at a time.
- */
+/** Removes nodes and their relationships, including links drawn in an ancestor canvas. */
 export class DeleteNodesCommand implements Command {
   readonly type = "delete-nodes";
   readonly label = "Delete Nodes";
@@ -25,74 +13,79 @@ export class DeleteNodesCommand implements Command {
 
   private graphId: string;
   private nodeIds: string[];
-  private deletedNodes: DeletedNodeRecord[] = [];
-  private deletedEdges: DeletedEdgeRecord[] = [];
+  private deletedNodes: { node: Node; view: NodeView }[] = [];
+  private deletedEdges: DeletedEdge[] = [];
 
   constructor(graphId: string, nodeIds: string[]) {
     this.graphId = graphId;
-    this.nodeIds = [...nodeIds];
+    this.nodeIds = [...new Set(nodeIds)];
   }
 
   async execute(ctx: CommandContext): Promise<void> {
     this.deletedNodes = [];
     this.deletedEdges = [];
-
-    const idSet = new Set(this.nodeIds);
     const graph = ctx.graphService.getGraph(this.graphId);
+    if (!graph) return;
 
-    // Remove every edge touching any of the selected nodes exactly once,
-    // snapshotting each before it's deleted so undo can restore it.
-    if (graph) {
-      for (const edgeId of [...graph.edgeIds]) {
-        const edge = ctx.edgeService.getEdge(edgeId);
-        if (!edge) continue;
-        if (idSet.has(edge.sourceId) || idSet.has(edge.targetId)) {
-          this.deletedEdges.push({
-            edgeId,
-            graphId: this.graphId,
-            edgeJson: JSON.stringify(edge),
-          });
-          ctx.graphService.removeEdgeId(this.graphId, edgeId);
-          ctx.edgeService.delete(edgeId);
-        }
-      }
-    }
-
-    // Snapshot + remove each node.
     for (const nodeId of this.nodeIds) {
       const node = ctx.nodeService.getNode(nodeId);
-      const view = ctx.nodeService.getView(nodeId, this.graphId);
-      this.deletedNodes.push({
-        nodeId,
-        nodeJson: node ? JSON.stringify(node) : null,
-        viewJson: view ? JSON.stringify(view) : null,
-      });
-      ctx.graphService.removeNodeId(this.graphId, nodeId);
-      ctx.nodeService.delete(nodeId);
+      const view = graph.views.nodeViews[nodeId];
+      if (node && view && graph.nodeIds.includes(nodeId)) this.deletedNodes.push({ node, view });
     }
+
+    const deletedIds = new Set(this.deletedNodes.map(({ node }) => node.id));
+    if (!deletedIds.size) return;
+
+    const affected = new Set([graph]);
+    const edges = new Map<string, DeletedEdge>();
+    for (const owner of ctx.graphService.getAllGraphs()) {
+      for (const edgeId of owner.edgeIds) {
+        const edge = ctx.edgeService.getEdge(edgeId);
+        if (!edge || (!deletedIds.has(edge.sourceId) && !deletedIds.has(edge.targetId))) continue;
+        const record = edges.get(edgeId) ?? { edge, views: [] };
+        record.views.push(owner.views.edgeViews[edgeId] ?? { edgeId, graphId: owner.id });
+        edges.set(edgeId, record);
+        affected.add(owner);
+      }
+    }
+
+    for (const record of edges.values()) {
+      this.deletedEdges.push(record);
+      for (const view of record.views) ctx.graphService.removeEdgeId(view.graphId, record.edge.id);
+      await ctx.edgeService.delete(record.edge.id);
+    }
+
+    for (const { node } of this.deletedNodes) {
+      ctx.graphService.removeNodeId(graph.id, node.id);
+      await ctx.nodeService.delete(node.id);
+    }
+
+    await Promise.all([...affected].map((owner) => ctx.graphService.save(owner)));
   }
 
-  undo(ctx: CommandContext): void {
-    // Restore nodes first so restored edges have valid endpoints.
-    for (const record of this.deletedNodes) {
-      if (!record.nodeJson) continue;
-      const node = JSON.parse(record.nodeJson);
-      ctx.nodeService.setNode(node);
-
-      if (record.viewJson) {
-        const view = JSON.parse(record.viewJson);
-        ctx.nodeService.setView(this.graphId, view);
-        ctx.graphService.addNodeId(this.graphId, node.id, view);
+  async undo(ctx: CommandContext): Promise<void> {
+    const affected = new Set<Graph>();
+    const graph = ctx.graphService.getGraph(this.graphId);
+    if (graph) {
+      for (const { node, view } of this.deletedNodes) {
+        ctx.graphService.addNodeId(graph.id, node.id, view);
+        await ctx.nodeService.restore(node, view);
       }
+      affected.add(graph);
     }
 
-    for (const record of this.deletedEdges) {
-      const edge = JSON.parse(record.edgeJson) as Edge;
-      ctx.edgeService.setEdge(edge);
-      const view = ctx.edgeService.getView(edge.id, record.graphId);
-      if (view) {
-        ctx.graphService.addEdgeId(record.graphId, edge.id, view);
+    for (const { edge, views } of this.deletedEdges) {
+      const existingViews = views.filter((view) => ctx.graphService.getGraph(view.graphId));
+      const [first, ...others] = existingViews;
+      if (!first) continue;
+      for (const view of existingViews) {
+        ctx.graphService.addEdgeId(view.graphId, edge.id, view);
+        affected.add(ctx.graphService.getGraph(view.graphId)!);
       }
+      await ctx.edgeService.restore(edge, first);
+      for (const view of others) ctx.edgeService.setView(view.graphId, view);
     }
+
+    await Promise.all([...affected].map((owner) => ctx.graphService.save(owner)));
   }
 }
