@@ -1,4 +1,5 @@
 import { useCallback, useRef, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useStore, useReactFlow } from "@xyflow/react";
 import type { CanvasTool, DrawingState } from "../../stores/useUIStore";
 import type { CanvasObject, DragOverride } from "../../types";
@@ -28,6 +29,8 @@ interface Props {
 }
 
 const maybeSnap = (v: number, snapToGrid: boolean) => (snapToGrid ? Math.round(v / SNAP) * SNAP : v);
+const selectFlowRenderer = (state: { domNode: HTMLDivElement | null }) =>
+  state.domNode?.querySelector(".react-flow__renderer");
 
 export function CanvasOverlay({
   objects,
@@ -50,6 +53,7 @@ export function CanvasOverlay({
   const transform = useStore((s) => s.transform);
   const [panX, panY, zoom] = transform;
   const { screenToFlowPosition } = useReactFlow();
+  const flowRenderer = useStore(selectFlowRenderer);
 
   const dragMetaRef = useRef<{
     type: "move" | "resize";
@@ -346,7 +350,7 @@ export function CanvasOverlay({
   }
 
   // Select mode — only render when a shape is selected
-  if (!selectedId || !selectedObj) return null;
+  if (!selectedId || !selectedObj || !flowRenderer) return null;
 
   const ov = dragOverridesRef.current.get(selectedId);
   const x = ov?.x ?? selectedObj.x;
@@ -382,10 +386,11 @@ export function CanvasOverlay({
     },
   ];
 
-  return (
+  // Share the pane's wheel handler while keeping group dragging separate from pane panning.
+  return createPortal(
     <>
       <svg
-        className="absolute inset-0"
+        className="nopan absolute inset-0"
         style={{ zIndex: 10, pointerEvents: "none" }}
         width="100%"
         height="100%"
@@ -482,6 +487,7 @@ export function CanvasOverlay({
           ))}
         </div>
       )}
-    </>
+    </>,
+    flowRenderer,
   );
 }
