@@ -1,4 +1,4 @@
-import type { Command, CommandContext } from "../types";
+import type { Command, CommandContext, Edge, EdgeView } from "../types";
 
 export class DeleteEdgeCommand implements Command {
   readonly type = "delete-edge";
@@ -6,8 +6,8 @@ export class DeleteEdgeCommand implements Command {
 
   private graphId: string;
   private edgeId: string;
-  private storedEdge: string | null = null;
-  private storedView: string | null = null;
+  private storedEdge?: Edge;
+  private storedView?: EdgeView;
 
   constructor(graphId: string, edgeId: string) {
     this.graphId = graphId;
@@ -16,28 +16,27 @@ export class DeleteEdgeCommand implements Command {
 
   async execute(ctx: CommandContext): Promise<void> {
     const edge = ctx.edgeService.getEdge(this.edgeId);
-    if (edge) {
-      this.storedEdge = JSON.stringify(edge);
-    }
-    const view = ctx.edgeService.getView(this.edgeId, this.graphId);
-    if (view) {
-      this.storedView = JSON.stringify(view);
-    }
+    const graph = ctx.graphService.getGraph(this.graphId);
+    if (!edge || !graph?.edgeIds.includes(this.edgeId)) return;
+    this.storedEdge = { ...edge, relationship: { ...edge.relationship } };
+    this.storedView = graph.views.edgeViews[this.edgeId] ?? { edgeId: this.edgeId, graphId: this.graphId };
 
     ctx.graphService.removeEdgeId(this.graphId, this.edgeId);
-    ctx.edgeService.delete(this.edgeId);
+    try {
+      await ctx.edgeService.delete(this.edgeId);
+      await ctx.graphService.save(graph);
+    } catch (error) {
+      ctx.graphService.addEdgeId(this.graphId, this.edgeId, this.storedView);
+      if (!ctx.edgeService.getEdge(this.edgeId)) await ctx.edgeService.restore(this.storedEdge, this.storedView);
+      throw error;
+    }
   }
 
-  undo(ctx: CommandContext): void {
-    if (this.storedEdge) {
-      const edge = JSON.parse(this.storedEdge);
-      ctx.edgeService.setEdge(edge);
-
-      if (this.storedView) {
-        const view = JSON.parse(this.storedView);
-        ctx.edgeService.setView(this.graphId, view);
-        ctx.graphService.addEdgeId(this.graphId, edge.id, view);
-      }
-    }
+  async undo(ctx: CommandContext): Promise<void> {
+    const graph = ctx.graphService.getGraph(this.graphId);
+    if (!graph || !this.storedEdge || !this.storedView) return;
+    await ctx.edgeService.restore(this.storedEdge, this.storedView);
+    ctx.graphService.addEdgeId(this.graphId, this.edgeId, this.storedView);
+    await ctx.graphService.save(graph);
   }
 }

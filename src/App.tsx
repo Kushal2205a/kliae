@@ -582,13 +582,17 @@ export default function App() {
         sidebar={
           uiStore.relationshipInspectorOpen && uiStore.selectedEdgeId ? (
             <RelationshipInspector
+              key={uiStore.selectedEdgeId}
               edgeId={uiStore.selectedEdgeId}
               graphId={graphId}
               edgeService={s.edgeService}
               nodeService={s.nodeService}
               workspaceService={s.workspaceService}
               commandHistoryService={s.commandHistoryService}
-              onClose={() => uiStore.closeRelationshipInspector()}
+              onClose={() => {
+                const ui = useUIStore.getState();
+                if (ui.selectedEdgeId === uiStore.selectedEdgeId) ui.closeRelationshipInspector();
+              }}
               onGraphChanged={refreshGraph}
             />
           ) : undefined

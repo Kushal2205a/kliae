@@ -53,27 +53,28 @@ export default function AppShell({
         onOpenProjectSettings={onOpenProjectSettings}
         customRelationships={customRelationships}
       />
-      <div className="flex-1 flex overflow-hidden">
+      <main className="graph-workspace relative min-h-0 flex-1 overflow-hidden">
+        {children}
+
+        <CanvasToolDock
+          canUndo={canUndo}
+          canRedo={canRedo}
+          currentTool={currentTool}
+          onAddNode={onAddNode}
+          onRedo={onRedo}
+          onToolChange={onToolChange}
+          onUndo={onUndo}
+        />
+
         {sidebar && (
-          <aside className="w-72 border-r overflow-y-auto" style={{ background: "var(--app-surface)", borderColor: "var(--app-border)" }}>
+          <aside
+            aria-label="Relationship inspector"
+            className="absolute start-3 top-3 z-20 w-72 max-h-[calc(100%_-_1.5rem)] max-w-[calc(100%_-_1.5rem)] overflow-y-auto rounded-[var(--radius-card)] border border-[var(--app-border)] bg-[var(--app-surface)] shadow-[var(--shadow-2)]"
+          >
             {sidebar}
           </aside>
         )}
-        <main className="graph-workspace flex-1 min-w-0 relative overflow-hidden">
-          {children}
-
-          <CanvasToolDock
-            canUndo={canUndo}
-            canRedo={canRedo}
-            currentTool={currentTool}
-            onAddNode={onAddNode}
-            onRedo={onRedo}
-            onToolChange={onToolChange}
-            onUndo={onUndo}
-          />
-
-        </main>
-      </div>
+      </main>
     </div>
   );
 }

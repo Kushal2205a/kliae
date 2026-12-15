@@ -79,10 +79,9 @@ export class EdgeService {
   async update(id: string, changes: Partial<Edge>): Promise<Edge> {
     const edge = this.edges.get(id);
     if (!edge) throw new Error(`Edge ${id} not found`);
-    Object.assign(edge, changes);
-    edge.updatedAt = new Date().toISOString();
-
-    await writeJSON(await this.workspaceService.edgePath(id), edge);
+    const updated = { ...edge, ...changes, updatedAt: new Date().toISOString() };
+    await writeJSON(await this.workspaceService.edgePath(id), updated);
+    Object.assign(edge, updated);
 
     this.eventBus.emit({
       type: "edge:updated",
@@ -96,15 +95,13 @@ export class EdgeService {
     const edge = this.edges.get(id);
     if (!edge) return;
 
-    this.edges.delete(id);
-    for (const views of this.views.values()) {
-      views.delete(id);
-    }
-
     const edgePath = await this.workspaceService.edgePath(id);
     if (await exists(edgePath)) {
       await remove(edgePath);
     }
+
+    this.edges.delete(id);
+    for (const views of this.views.values()) views.delete(id);
 
     this.eventBus.emit({
       type: "edge:deleted",

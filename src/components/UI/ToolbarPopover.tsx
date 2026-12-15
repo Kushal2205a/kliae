@@ -7,6 +7,7 @@ interface ToolbarPopoverProps {
   active?: boolean;
   iconOnly?: boolean;
   align?: "start" | "end";
+  triggerClassName?: string;
   panelClassName?: string;
   children: (close: () => void) => ReactNode;
 }
@@ -17,6 +18,7 @@ export default function ToolbarPopover({
   active,
   iconOnly,
   align = "start",
+  triggerClassName,
   panelClassName,
   children,
 }: ToolbarPopoverProps) {
@@ -43,7 +45,7 @@ export default function ToolbarPopover({
 
   return (
     <div
-      className="relative shrink-0"
+      className="relative min-w-0 shrink-0"
       ref={containerRef}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
@@ -54,7 +56,7 @@ export default function ToolbarPopover({
       <button
         type="button"
         ref={triggerRef}
-        className={`canvas-toolbar-button ${iconOnly ? "canvas-toolbar-icon" : ""}`}
+        className={`canvas-toolbar-button ${iconOnly ? "canvas-toolbar-icon" : ""} ${triggerClassName ?? ""}`}
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
