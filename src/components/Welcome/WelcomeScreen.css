@@ -1,9 +1,9 @@
 .welcome-screen {
   --welcome-bg: #0d0d0e;
   --welcome-dot: #232325;
-  --welcome-dot-motion: #4b4b52;
-  --welcome-dot-radius: 0.95px;
-  --welcome-dot-edge: 1.35px;
+  --welcome-dot-motion: #fff;
+  --welcome-dot-radius: 1.08px;
+  --welcome-dot-edge: 1.49px;
   --welcome-muted: #aaa9af;
   --welcome-rim: #c8c8d0;
   --welcome-halo: #e1e1ea27;
@@ -18,17 +18,32 @@
   overflow: auto;
   color: var(--app-text);
   background-color: var(--welcome-bg);
-  background-image:
-    radial-gradient(ellipse at 48% 50%, var(--welcome-bg) 9%, color-mix(in srgb, var(--welcome-bg) 72%, transparent) 36%, transparent 78%),
-    radial-gradient(circle, var(--welcome-dot) var(--welcome-dot-radius), transparent var(--welcome-dot-edge));
-  background-size: 100% 100%, 22px 22px;
-  background-position: center, 1px 6px;
+}
+
+.welcome-screen::before {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  content: "";
+  background: radial-gradient(circle, var(--welcome-dot) var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) 1px 6px / 26px 26px;
+  mask-image: radial-gradient(ellipse at 48% 50%,
+    transparent 9%,
+    rgb(0 0 0 / 5%) 15%,
+    rgb(0 0 0 / 24%) 23%,
+    rgb(0 0 0 / 55%) 32%,
+    rgb(0 0 0 / 81%) 42%,
+    rgb(0 0 0 / 94%) 54%,
+    rgb(0 0 0 / 98.5%) 67%,
+    #000 78%);
 }
 
 .welcome-screen[data-theme="light"] {
   --welcome-bg: #f4f2ef;
   --welcome-dot: #e5e0de;
-  --welcome-dot-motion: #bdb5b0;
+  --welcome-dot-motion: #000;
+  --welcome-shimmer-full-strength: 62%;
+  --welcome-shimmer-core: 16%;
   --welcome-muted: #615d63;
   --welcome-rim: #4d484f;
   --welcome-halo: #39333e29;
@@ -44,11 +59,11 @@
   pointer-events: none;
   /* The fade clips a fixed stencil with a mix of bright and dim dots. */
   mask:
-    radial-gradient(ellipse at 48% 50%, transparent 10%, #0001 40%, #000 78%) center / 100% 100% no-repeat,
-    radial-gradient(circle, #0005 var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) -10px -5px / 44px 44px repeat,
-    radial-gradient(circle, #000e var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) 12px -5px / 44px 44px repeat,
-    radial-gradient(circle, #000 var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) -10px 17px / 44px 44px repeat,
-    radial-gradient(circle, #000a var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) 12px 17px / 44px 44px repeat;
+    radial-gradient(ellipse at 48% 50%, transparent 10%, #0001 40%, #000 var(--welcome-shimmer-full-strength, 78%)) center / 100% 100% no-repeat,
+    radial-gradient(circle, #0005 var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) -12px -7px / 52px 52px repeat,
+    radial-gradient(circle, #000e var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) 14px -7px / 52px 52px repeat,
+    radial-gradient(circle, #000 var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) -12px 19px / 52px 52px repeat,
+    radial-gradient(circle, #000a var(--welcome-dot-radius), transparent var(--welcome-dot-edge)) 14px 19px / 52px 52px repeat;
   mask-composite: intersect, add, add, add, add;
 }
 
@@ -58,7 +73,7 @@
   opacity: 0;
   background: radial-gradient(
     ellipse 23% 30% at var(--welcome-cluster-x) var(--welcome-cluster-y),
-    var(--welcome-dot-motion),
+    var(--welcome-dot-motion) var(--welcome-shimmer-core, 7%),
     transparent
   );
 }

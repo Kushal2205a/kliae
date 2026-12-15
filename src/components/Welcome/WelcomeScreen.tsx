@@ -33,7 +33,7 @@ export default function WelcomeScreen({
 
   return (
     <div className="welcome-screen" data-theme={themeMode}>
-      <WelcomeBackgroundShimmer motion={backgroundMotion} />
+      <WelcomeBackgroundShimmer motion={backgroundMotion} lightMode={lightMode} />
       <main className="welcome-content">
         <header className="welcome-header">
           <div className="welcome-brand" role="img" aria-label="Kliae">
