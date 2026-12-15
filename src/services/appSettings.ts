@@ -1,17 +1,31 @@
 const APP_SETTINGS_KEY = "kg-app-settings";
 
+export type WelcomeBackgroundMotion = "on" | "off";
+
 interface AppSettings {
   relationshipColorOverrides: Record<string, string>;
+  welcomeBackgroundMotion: WelcomeBackgroundMotion;
 }
 
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(APP_SETTINGS_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return { relationshipColorOverrides: parsed?.relationshipColorOverrides ?? {} };
+    return {
+      relationshipColorOverrides: parsed?.relationshipColorOverrides ?? {},
+      welcomeBackgroundMotion: parsed?.welcomeBackgroundMotion === "on" ? "on" : "off",
+    };
   } catch {
-    return { relationshipColorOverrides: {} };
+    return { relationshipColorOverrides: {}, welcomeBackgroundMotion: "off" };
   }
+}
+
+export function getWelcomeBackgroundMotion(): WelcomeBackgroundMotion {
+  return loadSettings().welcomeBackgroundMotion;
+}
+
+export function setWelcomeBackgroundMotion(motion: WelcomeBackgroundMotion): void {
+  saveSettings({ ...loadSettings(), welcomeBackgroundMotion: motion });
 }
 
 function saveSettings(settings: AppSettings): void {
@@ -46,5 +60,5 @@ export function resetDefaultRelationshipColor(id: string): void {
 }
 
 export function resetAllDefaultRelationshipColors(): void {
-  saveSettings({ relationshipColorOverrides: {} });
+  saveSettings({ ...loadSettings(), relationshipColorOverrides: {} });
 }

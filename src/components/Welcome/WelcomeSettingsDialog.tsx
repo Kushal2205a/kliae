@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { X, RotateCcw } from "lucide-react";
 import { BUILTIN_RELATIONSHIPS, getEffectiveBuiltinRelationships } from "../../constants/relationships";
-import { setDefaultRelationshipColor, resetDefaultRelationshipColor } from "../../services/appSettings";
+import { setDefaultRelationshipColor, resetDefaultRelationshipColor, type WelcomeBackgroundMotion } from "../../services/appSettings";
 import RelationshipColorDisc from "../UI/RelationshipColorDisc";
 import { useEscapeKey } from "../../hooks/useEscapeKey";
 
-interface DefaultColorsSettingsDialogProps {
+interface WelcomeSettingsDialogProps {
+  backgroundMotion: WelcomeBackgroundMotion;
+  onBackgroundMotionChange: (motion: WelcomeBackgroundMotion) => void;
   onClose: () => void;
 }
 
@@ -13,8 +15,9 @@ interface DefaultColorsSettingsDialogProps {
 // custom relationship colors are edited per-project instead.
 const EDITABLE_RELATIONSHIPS = BUILTIN_RELATIONSHIPS.filter((r) => r.id !== "custom");
 
-export default function DefaultColorsSettingsDialog({ onClose }: DefaultColorsSettingsDialogProps) {
+export default function WelcomeSettingsDialog({ backgroundMotion, onBackgroundMotionChange, onClose }: WelcomeSettingsDialogProps) {
   useEscapeKey(onClose);
+  const titleId = useId();
 
   // getEffectiveBuiltinRelationships() reads straight from localStorage, so
   // this component re-reads it after every edit via a bump counter rather
@@ -40,14 +43,17 @@ export default function DefaultColorsSettingsDialog({ onClose }: DefaultColorsSe
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div
-        className="rounded-xl p-6 w-full max-w-sm shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="rounded-xl p-6 w-full max-w-sm max-h-[calc(100%_-_2rem)] overflow-y-auto shadow-2xl"
         style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)" }}
       >
-        <div className="flex items-center justify-between mb-1">
-          <h3 className="text-sm font-medium" style={{ color: "var(--app-text)" }}>
-            Default Relationship Colors
-          </h3>
+        <div className="flex items-center justify-between mb-4">
+          <h2 id={titleId} className="text-base font-semibold" style={{ color: "var(--app-text)" }}>Settings</h2>
           <button
+            type="button"
+            aria-label="Close settings"
             onClick={onClose}
             className="p-1 rounded-lg transition-colors hover:bg-white/10"
             style={{ color: "var(--app-muted)" }}
@@ -55,7 +61,23 @@ export default function DefaultColorsSettingsDialog({ onClose }: DefaultColorsSe
             <X className="w-4 h-4" />
           </button>
         </div>
-        <p className="text-xs mb-4" style={{ color: "var(--app-muted)" }}>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          Background motion
+          <span className="welcome-motion-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              className="sr-only"
+              autoFocus
+              checked={backgroundMotion === "on"}
+              onChange={(event) => onBackgroundMotionChange(event.target.checked ? "on" : "off")}
+            />
+            <span aria-hidden="true" />
+          </span>
+        </label>
+
+        <h3 className="mt-4 border-t border-[var(--app-border)] pt-4 text-sm font-medium">Default relationship colors</h3>
+        <p className="mt-1 mb-4 text-xs" style={{ color: "var(--app-muted)" }}>
           Applies to every workspace. Custom relationship colors are edited per-project.
         </p>
 

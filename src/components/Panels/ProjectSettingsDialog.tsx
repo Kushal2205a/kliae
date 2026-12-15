@@ -19,7 +19,7 @@ export default function ProjectSettingsDialog({
   useEscapeKey(onClose);
 
   // Bump this after each save to re-read workspaceService's in-memory
-  // manifest, same pattern as DefaultColorsSettingsDialog.
+  // manifest, same pattern as WelcomeSettingsDialog.
   const [, setVersion] = useState(0);
   const customRelationships = workspaceService.getCustomRelationships();
 
