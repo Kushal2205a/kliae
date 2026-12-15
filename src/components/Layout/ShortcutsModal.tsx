@@ -26,10 +26,18 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "Editing",
     items: [
-      { keys: ["Ctrl", "E"], label: "Edit selected or hovered node content" },
-      { keys: ["F2"], label: "Rename selected or hovered node" },
+      { keys: ["E"], label: "Edit selected or hovered node content (also Ctrl+E)" },
+      { keys: ["R"], label: "Rename selected or hovered node (also F2)" },
       { keys: ["Ctrl", "C"], label: "Copy" },
       { keys: ["Ctrl", "V"], label: "Paste" },
+    ],
+  },
+  {
+    title: "Canvas navigation",
+    items: [
+      { keys: ["↑ / ↓ / ← / →"], label: "Select the next node in that direction" },
+      { keys: ["Enter"], label: "Open selected node’s subgraph" },
+      { keys: ["Shift", "Enter"], label: "Return to parent graph" },
     ],
   },
 ];

@@ -171,6 +171,8 @@ function getCoveredCanvasObjects(obj: CanvasObject, canvasObjects: CanvasObject[
 export interface GraphCanvasHandle {
   editNodeContent: () => void;
   renameNode: () => void;
+  selectNodeInDirection: (x: number, y: number) => boolean;
+  openSelectedNodeGraph: () => boolean;
   /** Finds a visible spawn point near the center of the current viewport. */
   getSpawnPosition: () => { x: number; y: number };
   /** Copies the currently-selected nodes into the in-memory clipboard. No-op if nothing is selected. */
@@ -186,6 +188,7 @@ export interface GraphCanvasHandle {
 interface GraphCanvasInnerProps {
   graph: Graph;
   focusPosition?: { x: number; y: number };
+  returnNodeId?: string;
   converterService: ConverterService;
   commandHistoryService: CommandHistoryService;
   workspaceService: WorkspaceService;
@@ -201,6 +204,7 @@ interface GraphCanvasInnerProps {
 const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(function GraphCanvasInner({
   graph,
   focusPosition,
+  returnNodeId,
   converterService,
   commandHistoryService,
   workspaceService,
@@ -227,7 +231,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   const setSelectedNodeIds = useUIStore((s) => s.setSelectedNodeIds);
   const filterActive = useFilterStore((s) => s.active);
   const selectedFilterKeys = useFilterStore((s) => s.selectedKeys);
-  const { screenToFlowPosition, getNodes, setCenter } = useReactFlow();
+  const { screenToFlowPosition, flowToScreenPosition, getNodes, getZoom, setCenter } = useReactFlow();
 
   const { nodes: initialNodes, edges: initialEdges } = useMemo(
     () => converterService.toReactFlow(graph),
@@ -479,6 +483,65 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       : concepts.find((node) => node.id === hoveredNodeIdRef.current);
   }, [getNodes]);
 
+  const selectNodeInDirection = useCallback((directionX: number, directionY: number): boolean => {
+    if (currentTool !== "select") return false;
+    const bounds = wrapperRef.current?.getBoundingClientRect();
+    if (!bounds) return false;
+
+    const concepts = getNodes().filter((node) =>
+      node.type !== ANCHOR_NODE_TYPE && node.style?.pointerEvents !== "none",
+    );
+    const selected = concepts.find((node) => node.selected);
+    const viewportCenter = screenToFlowPosition({
+      x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2,
+    });
+    const origin = (selected && getFlowNodeCenter(selected)) || viewportCenter;
+
+    let best: { id: string; center: { x: number; y: number }; score: number } | undefined;
+    for (const node of concepts) {
+      if (node.id === selected?.id) continue;
+      const center = getFlowNodeCenter(node);
+      if (!center) continue;
+      const dx = center.x - origin.x;
+      const dy = center.y - origin.y;
+      const forward = dx * directionX + dy * directionY;
+      if (selected && forward <= 0) continue;
+
+      // Penalize sideways distance so the selection follows the requested direction.
+      const squaredDistance = dx * dx + dy * dy;
+      const score = selected ? squaredDistance / forward : squaredDistance;
+      if (!best || score < best.score) best = { id: node.id, center, score };
+    }
+    if (!best) return concepts.length > 0;
+
+    const { id, center } = best;
+    setNodes((current) => current.map((node) =>
+      !!node.selected === (node.id === id) ? node : { ...node, selected: node.id === id },
+    ));
+    setEdges((current) => current.map((edge) => edge.selected ? { ...edge, selected: false } : edge));
+    const ui = useUIStore.getState();
+    ui.setSelectedCanvasObjectId(null);
+    if (ui.relationshipInspectorOpen) ui.closeRelationshipInspector();
+
+    const screen = flowToScreenPosition(center);
+    const margin = 32;
+    if (screen.x < bounds.left + margin || screen.x > bounds.right - margin ||
+      screen.y < bounds.top + margin || screen.y > bounds.bottom - margin) {
+      void setCenter(center.x, center.y, { zoom: getZoom(), duration: 140 });
+    }
+    return true;
+  }, [currentTool, getNodes, screenToFlowPosition, setNodes, setEdges, flowToScreenPosition, setCenter, getZoom]);
+
+  const openSelectedNodeGraph = useCallback(() => {
+    if (currentTool !== "select") return false;
+    const selected = getNodes().filter((node) =>
+      node.selected && node.type !== ANCHOR_NODE_TYPE && node.style?.pointerEvents !== "none",
+    );
+    if (selected.length !== 1) return false;
+    onOpenNodeGraph(selected[0].id);
+    return true;
+  }, [currentTool, getNodes, onOpenNodeGraph]);
+
   useImperativeHandle(ref, () => ({
     editNodeContent: () => {
       const node = getShortcutNode();
@@ -488,12 +551,14 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       const node = getShortcutNode();
       if (node) useUIStore.getState().setPendingEditNodeId(node.id);
     },
+    selectNodeInDirection,
+    openSelectedNodeGraph,
     getSpawnPosition,
     copySelectedNodes,
     pasteClipboard,
     deleteSelectedNodes,
     deleteSelectedEdges,
-  }), [getShortcutNode, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
+  }), [getShortcutNode, selectNodeInDirection, openSelectedNodeGraph, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
 
 
   // --- Zip state: stores each bundle's current zip-point ratio (0–1) ---
@@ -530,14 +595,20 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       setNestError(null);
       const ui = useUIStore.getState();
       if (ui.contentEditNodeIds !== null) ui.setContentMode("view");
+      ui.setSelectedCanvasObjectId(null);
+      if (ui.relationshipInspectorOpen) ui.closeRelationshipInspector();
     }
     setNodes((previous) => {
-      if (!sameGraph) return newNodes;
+      if (!sameGraph) {
+        return returnNodeId
+          ? newNodes.map((node) => node.id === returnNodeId ? { ...node, selected: true } : node)
+          : newNodes;
+      }
       const selectedIds = new Set(previous.filter((node) => node.selected).map((node) => node.id));
       return newNodes.map((node) => selectedIds.has(node.id) ? { ...node, selected: true } : node);
     });
     setEdges(newEdges);
-  }, [graph, converterService, setNodes, setEdges]);
+  }, [graph, converterService, setNodes, setEdges, returnNodeId]);
 
   // A node that just got created (and is about to auto-enter rename mode)
   // never went through React Flow's own click-to-select path, so it lacks

@@ -77,7 +77,7 @@ export class NavigationService {
 
     this.eventBus.emit({
       type: "graph:navigated",
-      payload: { fromGraphId: prevGraphId, toGraphId: prevGraphId! },
+      payload: { fromGraphId: current?.graphId, toGraphId: prevGraphId! },
     });
 
     return prevGraphId;

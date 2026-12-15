@@ -69,6 +69,7 @@ export default function App() {
 
   const relationshipIndexRef = useRef<RelationshipIndexService | null>(null);
   const graphCanvasRef = useRef<GraphCanvasHandle>(null);
+  const openingNodeGraphRef = useRef(false);
 
   const navStore = useNavigationStore();
   const graphStore = useGraphStore();
@@ -384,18 +385,26 @@ export default function App() {
   const handleOpenNodeGraph = useCallback(
     async (nodeId: string) => {
       const s = servicesRef.current;
-      if (!s) return;
+      if (!s || openingNodeGraphRef.current) return;
+      const sourceGraphId = s.navigationService.getCurrentGraphId();
       const node = s.nodeService.getNode(nodeId);
       if (!node) return;
 
-      let childGraphId = node.childGraphId;
-      if (!childGraphId || !s.graphService.getGraph(childGraphId)) {
-        await s.commandHistoryService.execute(new CreateGraphCommand(node.label, nodeId));
-        childGraphId = s.nodeService.getNode(nodeId)?.childGraphId;
+      openingNodeGraphRef.current = true;
+      try {
+        let childGraphId = node.childGraphId;
+        if (!childGraphId || !s.graphService.getGraph(childGraphId)) {
+          await s.commandHistoryService.execute(new CreateGraphCommand(node.label, nodeId));
+          childGraphId = s.nodeService.getNode(nodeId)?.childGraphId;
+        }
+        if (childGraphId && sourceGraphId === s.navigationService.getCurrentGraphId()) {
+          s.navigationService.navigateToGraph(childGraphId, nodeId);
+        }
+      } catch (error) {
+        console.error("Could not open subgraph", error);
+      } finally {
+        openingNodeGraphRef.current = false;
       }
-
-      if (!childGraphId) return;
-      s.navigationService.navigateToGraph(childGraphId, nodeId);
     },
     [],
   );
@@ -434,19 +443,40 @@ export default function App() {
   }, [refreshGraph, uiStore]);
 
   const shortcuts = useMemo(
-    () => ({
-      "ctrl+z": handleUndo,
-      "ctrl+shift+z": handleRedo,
-      "ctrl+n": handleCreateNode,
-      "ctrl+e": () => graphCanvasRef.current?.editNodeContent(),
-      f2: () => graphCanvasRef.current?.renameNode(),
-      "ctrl+shift+p": () => uiStore.openCommandPalette(),
-      "ctrl+c": () => graphCanvasRef.current?.copySelectedNodes(),
-      delete: () => {
-        graphCanvasRef.current?.deleteSelectedEdges();
-        graphCanvasRef.current?.deleteSelectedNodes();
-      },
-    }),
+    () => {
+      const renameNode = () => graphCanvasRef.current?.renameNode();
+      const editNode = () => graphCanvasRef.current?.editNodeContent();
+      const canvasNavigation = (action: (canvas: GraphCanvasHandle, event: KeyboardEvent) => boolean) =>
+        (event: KeyboardEvent): boolean => {
+          const canvas = graphCanvasRef.current;
+          if (!canvas || document.querySelector("dialog[open], [aria-modal='true']")) return false;
+          if (event.target instanceof Element &&
+            event.target.closest("button, a[href], [role='button'], [role='tab']")) return false;
+          return action(canvas, event);
+        };
+      return {
+        "ctrl+z": handleUndo,
+        "ctrl+shift+z": handleRedo,
+        "ctrl+n": handleCreateNode,
+        "ctrl+e": editNode,
+        e: editNode,
+        r: renameNode,
+        f2: renameNode,
+        arrowleft: canvasNavigation((canvas) => canvas.selectNodeInDirection(-1, 0)),
+        arrowright: canvasNavigation((canvas) => canvas.selectNodeInDirection(1, 0)),
+        arrowup: canvasNavigation((canvas) => canvas.selectNodeInDirection(0, -1)),
+        arrowdown: canvasNavigation((canvas) => canvas.selectNodeInDirection(0, 1)),
+        enter: canvasNavigation((canvas, event) => !event.repeat && canvas.openSelectedNodeGraph()),
+        "shift+enter": canvasNavigation((_canvas, event) =>
+          !event.repeat && !!servicesRef.current?.navigationService.goBack()),
+        "ctrl+shift+p": () => uiStore.openCommandPalette(),
+        "ctrl+c": () => graphCanvasRef.current?.copySelectedNodes(),
+        delete: () => {
+          graphCanvasRef.current?.deleteSelectedEdges();
+          graphCanvasRef.current?.deleteSelectedNodes();
+        },
+      };
+    },
     [handleUndo, handleRedo, handleCreateNode, uiStore],
   );
 
@@ -492,22 +522,18 @@ export default function App() {
   //    that actual node, wherever it currently sits, not a fixed point.
   //  - Going down into a node's nested graph: center on that graph's own
   //    anchor node, which stands in for the node whose graph this is.
-  const focusPosition = useMemo(() => {
-    if (!s || !currentGraph) return undefined;
+  const { focusPosition, returnNodeId } = useMemo(() => {
+    if (!s || !currentGraph) return {};
 
     const cameFromNodeId = previousGraphParentNodeIdRef.current;
     if (cameFromNodeId && currentGraph.nodeIds.includes(cameFromNodeId)) {
-      return currentGraph.views.nodeViews[cameFromNodeId]?.position;
+      return { focusPosition: currentGraph.views.nodeViews[cameFromNodeId]?.position, returnNodeId: cameFromNodeId };
     }
 
     const anchorNodeId = currentGraph.nodeIds.find(
       (nodeId) => s.nodeService.getNode(nodeId)?.type === ANCHOR_NODE_TYPE,
     );
-    if (anchorNodeId) {
-      return currentGraph.views.nodeViews[anchorNodeId]?.position;
-    }
-
-    return undefined;
+    return { focusPosition: anchorNodeId ? currentGraph.views.nodeViews[anchorNodeId]?.position : undefined };
   }, [s, currentGraph]);
 
   useEffect(() => {
@@ -603,6 +629,7 @@ export default function App() {
             ref={graphCanvasRef}
             graph={currentGraph}
             focusPosition={focusPosition}
+            returnNodeId={returnNodeId}
             converterService={s.converterService}
             commandHistoryService={s.commandHistoryService}
             workspaceService={s.workspaceService}

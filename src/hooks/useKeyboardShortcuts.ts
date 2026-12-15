@@ -1,14 +1,14 @@
 import { useEffect } from "react";
 
 interface ShortcutMap {
-  [key: string]: () => void;
+  [key: string]: (event: KeyboardEvent) => void | boolean | Promise<void>;
 }
 
 function isEditingText(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
   const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 
 export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
@@ -17,7 +17,7 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
       // Don't hijack native text editing (renaming a node, editing node
       // content, typing in a dialog field, etc.) — let Delete/Backspace and
       // Ctrl+C/Ctrl+V behave normally there.
-      if (isEditingText(e.target)) return;
+      if (e.defaultPrevented || e.isComposing || isEditingText(e.target)) return;
 
       const ctrl = e.ctrlKey || e.metaKey;
       const shift = e.shiftKey;
@@ -26,17 +26,17 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
       let shortcutKey = "";
       if (ctrl && shift) shortcutKey = `ctrl+shift+${key}`;
       else if (ctrl) shortcutKey = `ctrl+${key}`;
-      else if (!e.altKey && !shift && (key === "escape" || key === "f2")) shortcutKey = key;
+      else if (!e.altKey) shortcutKey = shift ? `shift+${key}` : key;
 
       // Also handle Delete/Backspace without modifiers
       if (!ctrl && !shift) {
         if (key === "delete" || key === "backspace") shortcutKey = "delete";
       }
 
-      if (shortcutKey && shortcuts[shortcutKey]) {
+      const shortcut = shortcuts[shortcutKey];
+      if (shortcut && shortcut(e) !== false) {
         e.preventDefault();
         e.stopPropagation();
-        shortcuts[shortcutKey]();
       }
     };
 
