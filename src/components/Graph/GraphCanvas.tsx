@@ -789,7 +789,10 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
       if (currentTool !== "select") return;
       const target = event.target as HTMLElement;
       // React Flow portals edge labels outside the edge's SVG group.
-      if (target.closest(".react-flow__node, .react-flow__edge, .relationship-edge-label")) return;
+      if (target.closest(".react-flow__node, .react-flow__edge, .relationship-edge-label")) {
+        setSelectedCanvasObjectId(null);
+        return;
+      }
 
       // React Flow prevents the browser's normal focus transfer while
       // starting a pane drag. Explicitly leave the editor so the next paste

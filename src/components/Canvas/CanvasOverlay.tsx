@@ -54,6 +54,7 @@ export function CanvasOverlay({
   const [panX, panY, zoom] = transform;
   const { screenToFlowPosition } = useReactFlow();
   const flowRenderer = useStore(selectFlowRenderer);
+  const flowPane = flowRenderer?.querySelector(".react-flow__pane");
 
   const dragMetaRef = useRef<{
     type: "move" | "resize";
@@ -350,7 +351,7 @@ export function CanvasOverlay({
   }
 
   // Select mode — only render when a shape is selected
-  if (!selectedId || !selectedObj || !flowRenderer) return null;
+  if (!selectedId || !selectedObj || !flowRenderer || !flowPane) return null;
 
   const ov = dragOverridesRef.current.get(selectedId);
   const x = ov?.x ?? selectedObj.x;
@@ -386,8 +387,9 @@ export function CanvasOverlay({
     },
   ];
 
-  // Share the pane's wheel handler while keeping group dragging separate from pane panning.
-  return createPortal(
+  const viewTransform = `translate(${panX},${panY}) scale(${zoom})`;
+
+  const selectionControls = (
     <>
       <svg
         className="nopan absolute inset-0"
@@ -395,7 +397,7 @@ export function CanvasOverlay({
         width="100%"
         height="100%"
       >
-        <g transform={`translate(${panX},${panY}) scale(${zoom})`}>
+        <g transform={viewTransform}>
           {/* Selection outline — dashed white border */}
           {selectedObj.type === "ellipse" ? (
             <ellipse
@@ -424,23 +426,6 @@ export function CanvasOverlay({
               style={{ pointerEvents: "none" }}
             />
           )}
-
-          {/* Move overlay — only covers the selected shape */}
-          <rect
-            data-object-id={selectedId}
-            x={x}
-            y={y}
-            width={w}
-            height={h}
-            fill="transparent"
-            stroke="rgba(255,255,255,0.15)"
-            strokeWidth={1 / zoom}
-            rx={borderRadius}
-            style={{ pointerEvents: "auto", cursor: "move" }}
-            onPointerDown={handleMoveStart}
-            onDoubleClick={() => onEditText(selectedId)}
-            onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, objectId: selectedId }); }}
-          />
 
           {/* Resize handles */}
           {corners.map((c) => (
@@ -487,7 +472,39 @@ export function CanvasOverlay({
           ))}
         </div>
       )}
-    </>,
-    flowRenderer,
+    </>
+  );
+
+  // The pane's viewport paints above this hit area, so empty group space can
+  // move the group while nodes and relationships receive their own clicks.
+  const moveArea = (
+    <svg className="nopan pointer-events-none absolute inset-0" width="100%" height="100%">
+      <rect
+        data-object-id={selectedId}
+        transform={viewTransform}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        fill="transparent"
+        stroke="rgba(255,255,255,0.15)"
+        strokeWidth={1 / zoom}
+        rx={borderRadius}
+        style={{ pointerEvents: "auto", cursor: "move" }}
+        onPointerDown={handleMoveStart}
+        onDoubleClick={() => onEditText(selectedId)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setCtxMenu({ x: event.clientX, y: event.clientY, objectId: selectedId });
+        }}
+      />
+    </svg>
+  );
+
+  return (
+    <>
+      {createPortal(moveArea, flowPane)}
+      {createPortal(selectionControls, flowRenderer)}
+    </>
   );
 }
