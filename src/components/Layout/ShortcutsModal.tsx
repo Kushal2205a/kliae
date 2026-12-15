@@ -27,7 +27,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "Editing",
     items: [
       { keys: ["Ctrl", "E"], label: "Edit selected or hovered node content" },
-      { keys: ["F2"], label: "Rename hovered node" },
+      { keys: ["F2"], label: "Rename selected or hovered node" },
       { keys: ["Ctrl", "C"], label: "Copy" },
       { keys: ["Ctrl", "V"], label: "Paste" },
     ],

@@ -169,7 +169,7 @@ function getCoveredCanvasObjects(obj: CanvasObject, canvasObjects: CanvasObject[
 
 export interface GraphCanvasHandle {
   editNodeContent: () => void;
-  renameHoveredNode: () => void;
+  renameNode: () => void;
   /** Finds a visible spawn point near the center of the current viewport. */
   getSpawnPosition: () => { x: number; y: number };
   /** Copies the currently-selected nodes into the in-memory clipboard. No-op if nothing is selected. */
@@ -463,19 +463,21 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     };
   }, []);
 
+  const getShortcutNode = useCallback(() => {
+    const concepts = getNodes().filter((node) => node.type !== ANCHOR_NODE_TYPE);
+    const selected = concepts.filter((node) => node.selected);
+    return selected.length === 1
+      ? selected[0]
+      : concepts.find((node) => node.id === hoveredNodeIdRef.current);
+  }, [getNodes]);
+
   useImperativeHandle(ref, () => ({
     editNodeContent: () => {
-      const concepts = getNodes().filter((node) => node.type !== ANCHOR_NODE_TYPE);
-      const selected = concepts.filter((node) => node.selected);
-      const node = selected.length === 1
-        ? selected[0]
-        : concepts.find((candidate) => candidate.id === hoveredNodeIdRef.current);
+      const node = getShortcutNode();
       if (node) useUIStore.getState().editNodeContent(node.id);
     },
-    renameHoveredNode: () => {
-      const node = getNodes().find((candidate) =>
-        candidate.id === hoveredNodeIdRef.current && candidate.type !== ANCHOR_NODE_TYPE,
-      );
+    renameNode: () => {
+      const node = getShortcutNode();
       if (node) useUIStore.getState().setPendingEditNodeId(node.id);
     },
     getSpawnPosition,
@@ -483,7 +485,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     pasteClipboard,
     deleteSelectedNodes,
     deleteSelectedEdges,
-  }), [getNodes, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
+  }), [getShortcutNode, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
 
 
   // --- Zip state: stores each bundle's current zip-point ratio (0–1) ---

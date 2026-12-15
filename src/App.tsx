@@ -428,7 +428,7 @@ export default function App() {
       "ctrl+shift+z": handleRedo,
       "ctrl+n": handleCreateNode,
       "ctrl+e": () => graphCanvasRef.current?.editNodeContent(),
-      f2: () => graphCanvasRef.current?.renameHoveredNode(),
+      f2: () => graphCanvasRef.current?.renameNode(),
       "ctrl+shift+p": () => uiStore.openCommandPalette(),
       "ctrl+c": () => graphCanvasRef.current?.copySelectedNodes(),
       delete: () => {
