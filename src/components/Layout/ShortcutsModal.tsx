@@ -38,6 +38,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["↑ / ↓ / ← / →"], label: "Select the next node in that direction" },
       { keys: ["Enter"], label: "Open selected node’s subgraph" },
       { keys: ["Shift", "Enter"], label: "Return to parent graph" },
+      { keys: ["+"], label: "Zoom in (also =)" },
+      { keys: ["−"], label: "Zoom out" },
     ],
   },
 ];

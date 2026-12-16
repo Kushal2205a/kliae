@@ -454,6 +454,7 @@ export default function App() {
             event.target.closest("button, a[href], [role='button'], [role='tab']")) return false;
           return action(canvas, event);
         };
+      const zoomIn = canvasNavigation((canvas) => canvas.zoomCanvas("in"));
       return {
         "ctrl+z": handleUndo,
         "ctrl+shift+z": handleRedo,
@@ -469,6 +470,10 @@ export default function App() {
         enter: canvasNavigation((canvas, event) => !event.repeat && canvas.openSelectedNodeGraph()),
         "shift+enter": canvasNavigation((_canvas, event) =>
           !event.repeat && !!servicesRef.current?.navigationService.goBack()),
+        "+": zoomIn,
+        "shift++": zoomIn,
+        "=": zoomIn,
+        "-": canvasNavigation((canvas) => canvas.zoomCanvas("out")),
         "ctrl+shift+p": () => uiStore.openCommandPalette(),
         "ctrl+c": () => graphCanvasRef.current?.copySelectedNodes(),
         delete: () => {

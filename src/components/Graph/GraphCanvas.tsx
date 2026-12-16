@@ -173,6 +173,7 @@ export interface GraphCanvasHandle {
   renameNode: () => void;
   selectNodeInDirection: (x: number, y: number) => boolean;
   openSelectedNodeGraph: () => boolean;
+  zoomCanvas: (direction: "in" | "out") => boolean;
   /** Finds a visible spawn point near the center of the current viewport. */
   getSpawnPosition: () => { x: number; y: number };
   /** Copies the currently-selected nodes into the in-memory clipboard. No-op if nothing is selected. */
@@ -231,7 +232,7 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
   const setSelectedNodeIds = useUIStore((s) => s.setSelectedNodeIds);
   const filterActive = useFilterStore((s) => s.active);
   const selectedFilterKeys = useFilterStore((s) => s.selectedKeys);
-  const { screenToFlowPosition, flowToScreenPosition, getNodes, getZoom, setCenter } = useReactFlow();
+  const { screenToFlowPosition, flowToScreenPosition, getNodes, getZoom, setCenter, zoomIn, zoomOut } = useReactFlow();
 
   const { nodes: initialNodes, edges: initialEdges } = useMemo(
     () => converterService.toReactFlow(graph),
@@ -553,12 +554,16 @@ const GraphCanvasInner = forwardRef<GraphCanvasHandle, GraphCanvasInnerProps>(fu
     },
     selectNodeInDirection,
     openSelectedNodeGraph,
+    zoomCanvas: (direction) => {
+      void (direction === "in" ? zoomIn() : zoomOut());
+      return true;
+    },
     getSpawnPosition,
     copySelectedNodes,
     pasteClipboard,
     deleteSelectedNodes,
     deleteSelectedEdges,
-  }), [getShortcutNode, selectNodeInDirection, openSelectedNodeGraph, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
+  }), [getShortcutNode, selectNodeInDirection, openSelectedNodeGraph, zoomIn, zoomOut, getSpawnPosition, copySelectedNodes, pasteClipboard, deleteSelectedNodes, deleteSelectedEdges]);
 
 
   // --- Zip state: stores each bundle's current zip-point ratio (0–1) ---
