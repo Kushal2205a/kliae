@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Folder, FolderOpen, Moon, Plus, Settings, Sun, Trash2 } from "lucide-react";
 import kliaeLogo from "../../../assets/kliae.png";
+import { version } from "../../../package.json";
 import type { RecentWorkspace } from "../../types";
 import { useUIStore } from "../../stores/useUIStore";
 import { getWelcomeBackgroundMotion, setWelcomeBackgroundMotion, type WelcomeBackgroundMotion } from "../../services/appSettings";
@@ -132,6 +133,10 @@ export default function WelcomeScreen({
           <p className="welcome-empty">Open an existing workspace or create one to get started.</p>
         )}
       </main>
+
+      <footer className="shrink-0 px-4 pb-5 text-center text-xs text-[var(--welcome-muted)]">
+        v{version}
+      </footer>
 
       {showSettings && (
         <WelcomeSettingsDialog
