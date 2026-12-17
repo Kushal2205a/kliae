@@ -45,7 +45,12 @@ export class CommandHistoryService {
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.pending.then(operation, operation);
-    this.pending = result;
+    // Swallow failures on the chain tail so a rejected command never poisons
+    // the queue — callers still await `result` and see the real rejection.
+    this.pending = result.then(
+      () => undefined,
+      () => undefined,
+    );
     return result;
   }
 
