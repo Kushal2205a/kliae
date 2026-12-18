@@ -19,6 +19,9 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
       // Ctrl+C/Ctrl+V behave normally there.
       if (e.defaultPrevented || e.isComposing || isEditingText(e.target)) return;
 
+      // Alt combinations belong to the OS/browser, not canvas shortcuts.
+      if (e.altKey) return;
+
       const ctrl = e.ctrlKey || e.metaKey;
       const shift = e.shiftKey;
       const key = e.key.toLowerCase();
@@ -26,7 +29,7 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap): void {
       let shortcutKey = "";
       if (ctrl && shift) shortcutKey = `ctrl+shift+${key}`;
       else if (ctrl) shortcutKey = `ctrl+${key}`;
-      else if (!e.altKey) shortcutKey = shift ? `shift+${key}` : key;
+      else shortcutKey = shift ? `shift+${key}` : key;
 
       // Also handle Delete/Backspace without modifiers
       if (!ctrl && !shift) {
